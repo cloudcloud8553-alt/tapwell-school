@@ -223,6 +223,49 @@ const cards = [
 
 const W = (t, src, marks, q, points) => ({ t, src, marks, q, points });
 const written = [
+  W("pl", "P&L Tutorial 2 (Ray Kelly, Xmas 2020)", 40, "Prepare the P&L and SOFP for Ray Kelly, Y/E 30 Nov 2020 (trial balance on Moodle). Closing inventory €23,160. Equipment 15% SL, motor vehicles 20% RB.", [
+    "Net sales 546,980 − 13,250 = 533,730",
+    "Cost of sales 15,450 + 265,000 − 2,421 + 1,110 − 23,160 = 255,979 → GP 277,751",
+    "Add discount received 657",
+    "Depreciation: equipment 105,000 × 15% = 15,750 · MV (65,000 − 12,000) × 20% = 10,600",
+    "Expenses incl. carriage out, bad debts, advertising, discount allowed = 196,910 → net profit 81,498",
+    "NCA NBV 65,250 + 42,400 = 107,650 · CA 80,520 (inventory, receivables, VAT 1,640 Dr, bank 28,750, cash 3,500) → total 188,170",
+    "Capital 60,000 + 81,498 − 32,000 = 109,498 · loan 50,000 · CL 28,672 (payables + PAYE) → 188,170"]),
+  W("pl", "Revision pack 2026, Q1 (John Ryan)", 40, "Revision pack Q1: prepare the P&L and SOFP for John Ryan, Y/E 31 Dec 2025 (Moodle). Closing inventory €65,000. Machinery 15% SL, motor vehicles 20% RB.", [
+    "Net sales 550,000 − 3,000 = 547,000",
+    "Cost of sales 26,000 + 226,000 + 800 − 900 − 65,000 = 186,900 → GP 360,100 (+ discount received 600)",
+    "Depreciation: machinery 90,000 × 15% = 13,500 · MV (50,000 − 20,000) × 20% = 6,000",
+    "Expenses 181,600 → net profit 179,100",
+    "NCA NBV 60,500 · CA 130,000 → total assets 190,500",
+    "Capital 50,000 + 179,100 − 80,000 = 149,100 · CL 41,400 (bank o/d 10,400, payables 30,000, PAYE 1,000) → 190,500"]),
+  W("disp", "Revision pack 2026, Q2 (Builders Ltd)", 30, "Builders Ltd, Y/E 31 Dec 2025. Equipment: cost €660,000, acc dep €198,000, 10% SL, additions €96,000, disposal cost €55,000 (bought 2019), proceeds €40,800. Trucks: cost €450,000, acc dep €169,750, 25% RB, additions €70,000, disposal cost €70,000 (bought 2022), proceeds €56,000. Full year in year of purchase, none in year of sale. Prepare the ledger accounts.", [
+    "Equipment cost: 660,000 + 96,000 − 55,000 → bal c/d 701,000",
+    "Equipment acc dep: disposal Dr 33,000 (55,000 × 10% × 6 yrs) · P&L 70,100 (701,000 × 10%) → bal c/d 235,100",
+    "Trucks cost: 450,000 + 70,000 − 70,000 → bal c/d 450,000",
+    "Trucks acc dep on disposal: 17,500 + 13,125 + 9,844 = 40,469 (2022–2024)",
+    "Trucks charge: (450,000 − (169,750 − 40,469)) × 25% = 320,719 × 25% = 80,180 → bal c/d 209,461",
+    "Disposal equipment: NBV 22,000 vs 40,800 → profit 18,800 · Disposal trucks: NBV 29,531 vs 56,000 → profit 26,469"]),
+  W("de", "Revision pack 2026, Q3 (May transactions)", 30, "Revision Q3: started with €50,000; goods on credit from J.Ryan €61,000; sold on credit to P.Kelly €69,000; rent €35,000 by cheque (80% business, 20% private); returned €3,200 to J.Ryan; cash sale by cheque €65,000; paid J.Ryan €57,000 in full; P.Kelly returned €2,560; owner took €10,000 stock; machinery €25,000; wages €1,550; P.Kelly paid €66,000 in full. Prepare the ledger accounts.", [
+    "Bank: Dr 50,000 + 65,000 + 66,000 · Cr 35,000 + 57,000 + 25,000 + 1,550 → bal 62,450 Dr",
+    "Rent 28,000 (80%) and Drawings 7,000 + 10,000 stock = 17,000",
+    "J.Ryan: Cr 61,000 · Dr returns 3,200, bank 57,000, discount received 800",
+    "P.Kelly: Dr 69,000 · Cr returns 2,560, bank 66,000, discount allowed 440",
+    "Purchases Dr 61,000, Cr drawings 10,000 · Sales Cr 69,000 + 65,000 = 134,000",
+    "Machinery Dr 25,000 · Wages Dr 1,550 · Capital Cr 50,000"]),
+  W("disp", "Revision pack 2026, Q4 (Assets Ltd, 3 years)", 30, "Assets Ltd, Y/E 31 Oct. Opening (1/11/22): equipment cost €150,000, acc dep €42,000 (10% SL); MVs cost €72,000, acc dep €15,000 (25% RB). Bought equipment T €50,000 (Y/E 2023), P €30,000 (2024); MVs R €14,000 (2023), S €30,000 (2024). 1/6/25: R traded in for V (cost €18,000, paid €10,000). 15/10/25: equipment Q (cost €50,000, May 2022) sold for €40,350; M bought for €42,000. Prepare the ledger accounts for 2023, 2024 and 2025.", [
+    "Equipment dep: 200,000 × 10% = 20,000 · 230,000 × 10% = 23,000 · 222,000 × 10% = 22,200",
+    "MV dep: (86,000 − 15,000) × 25% = 17,750 · (116,000 − 32,750) × 25% = 20,813 · (120,000 − 47,438) × 25% = 18,141",
+    "Equipment acc dep closing balances 62,000 / 85,000 / 92,200 (Q's 15,000 removed in 2025)",
+    "MV acc dep closing balances 32,750 / 53,563 / 65,579 (R's 6,125 = 3,500 + 2,625 removed)",
+    "Disposal Q: NBV 35,000 vs 40,350 → profit 5,350",
+    "Disposal R: trade-in 8,000 vs NBV 7,875 → profit 125"]),
+  W("db", "Revision pack 2026, Q5 (Mr Philips)", 30, "Mr Philips, April 2025, VAT 23%: bought Pod 1,220 @ €1.35; sold Melon 175 @ €3.20; bought KHT 675 @ €1.45; sold Pine 520 @ €3.35; returned to Pod 175 @ €1.35; Melon returned 45 @ €3.20; cheque from Melon €511.68; paid Pod €1,735.22. Prepare the day books and the payables, receivables, VAT and bank accounts.", [
+    "PDB: Pod 1,647.00 + 378.81 = 2,025.81 · KHT 978.75 + 225.11 = 1,203.86 · totals 2,625.75 / 603.92 / 3,229.67",
+    "SDB: Melon 560.00 + 128.80 = 688.80 · Pine 1,742.00 + 400.66 = 2,142.66 · totals 2,302 / 529.46 / 2,831.46",
+    "PRDB: Pod 236.25 + 54.34 = 290.59 · SRDB: Melon 144.00 + 33.12 = 177.12",
+    "Payables control: 3,229.67 − 290.59 − 1,735.22 → bal 1,203.86 Cr",
+    "Receivables control: 2,831.46 − 177.12 − 511.68 → bal 2,142.66 Dr",
+    "VAT: Dr 603.92 + 33.12 vs Cr 529.46 + 54.34 → bal 53.24 Dr (refund due) · Bank: 511.68 − 1,735.22 → overdrawn 1,223.54"]),
   W("disp", "Tutorial week 2 (Craig Ltd)", 35, "Craig Ltd, Y/E 31 Oct 2026. Equipment: cost €310,000, acc dep €102,000, 15% SL, additions €47,000, disposal cost €35,000 (bought Y/E 2021), proceeds €12,000. Motor vehicles: cost €256,000, acc dep €86,000, 25% RB, additions €18,000, disposal cost €14,000 (bought Y/E 2024), proceeds €6,500. Full year in year of purchase, none in year of sale. Prepare the cost, provision for depreciation and disposal accounts.", [
     "Equipment cost a/c: bal b/d 310,000 + bank 47,000, disposal 35,000 out → bal c/d 322,000",
     "MV cost a/c: 256,000 + 18,000 − 14,000 → bal c/d 260,000",

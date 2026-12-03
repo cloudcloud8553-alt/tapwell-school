@@ -166,6 +166,12 @@ const cards = [
 
 const W = (t, src, marks, q, points) => ({ t, src, marks, q, points });
 const written = [
+  W("price", "Revision: Coffee Cup Ltd (Moodle, Dec)", 10, "Coffee Cup Ltd: direct material 1.25kg @ €1.50/kg; machine 0.5 hrs @ €2/hr; manual 0.25 hrs @ €10/hr; direct expenses €3.75. Production overhead 35% of direct labour; admin 15% and S&D 7% of prime cost; profit 10% of total unit cost. What is the selling price?", [
+    "Direct materials 1.875 · direct labour 1.00 + 2.50 = 3.50 · direct expenses 3.75",
+    "Prime cost 9.125",
+    "Production overhead 35% × 3.50 = 1.225 → production cost 10.35",
+    "Admin 15% × 9.125 = 1.369 · S&D 7% × 9.125 = 0.639 (both on PRIME cost, not production cost)",
+    "Total cost 12.3575 → profit 1.236 → selling price €13.59"]),
   W("price", "Cost + Selling Price Q1", 10, "TUS Co. makes a Widget: materials 3m @ €5; machine ½ hr @ €20; man hours 3 @ €12; direct expenses €8. Production overhead 20% of prime cost; admin 10% of production cost; S&D 12.5% of production cost; profit 25% of unit cost. Calculate the selling price.", [
     "Direct materials 15, direct labour 10 + 36 = 46, direct expenses 8",
     "Prime cost 69",

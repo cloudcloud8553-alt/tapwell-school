@@ -40,6 +40,29 @@ env: `${std}
 };
 
 const topics = [
+  { id: "lead", name: "Leadership: Great Man and Trait Theory", modes: ["written", "cards", "drill"], why: "New since November, with an exam-prep deck. Kelly's practice question is on the core assumptions of both theories.", notes: `
+<p><span class="k">Leadership</span> is the process of influencing others to achieve a common goal or shared vision. Kelly's components: it's a <b>process</b> (interactive, not one-way), it involves <b>influence</b> (without influence there's no leadership), it occurs in <b>groups</b> (needs followers), and it involves <b>common goals</b>.</p>
+<p><span class="k">Leaders vs managers:</span> "Managers do things right; leaders do the right things." Management plans, organises and controls resources. Leadership inspires, influences and creates change. Kotter (1990): both are essential for an organisation to prosper. People <i>follow</i> leaders but <i>work for</i> managers.</p>
+<p><span class="k">Assigned vs emergent leaders:</span> assigned through position or birthright (CEO, plant manager). Emergent leaders rise informally (Jim Larkin in the 1913 Dublin Lockout, Greta Thunberg). They communicate well, are informed, seek opinions, initiate ideas and are firm without being rigid (Smith and Foti, 1998). <b>Social Identity Theory</b> (Hogg, 2001): leaders emerge where they best fit the group's prototype.</p>
+<p><span class="k">Power</span> (French and Raven, 1962; Raven, 1965), 6 sources: <b>referent, expert, legitimate, reward, coercive, informational</b>. Position power comes from the role (legitimate, reward, coercive). Personal power comes from the person (referent, expert).</p>
+<h4>Great Man Theory (19th century)</h4>
+<p>Associated with <b>Thomas Carlyle</b> ("The history of the world is but the biography of great men", <i>On Heroes</i>, 1841) and Francis Galton. It was the dominant view until the mid-20th century.</p>
+<ul><li><b>Core assumptions:</b> leaders are <b>born, not made</b> (innate, inherited) · leadership belongs to a <b>rare few</b> with exceptional qualities (courage, intelligence, charisma, decisiveness) · they <b>emerge when circumstances call</b> for them · their actions <b>shape history</b> · leadership comes from the individual, not context or followers.</li>
+<li><b>Examples:</b> Churchill, Alexander the Great, Lincoln, Napoleon, Caesar, Gandhi, Mandela.</li>
+<li><b>Criticisms:</b> elitist and class-based · gender bias ("great <i>men</i>", contradicted by Mary Robinson, Merkel, Ardern) · Western cultural bias · ignores context and followers · unfalsifiable (if a great man fails, he "wasn't truly great") · not empirically validated.</li>
+<li><b>Merit:</b> identified a core set of traits, and was the starting point that led to better theories.</li></ul>
+<h4>Trait Theory (1930s–1940s onwards)</h4>
+<ul><li><b>Core assumptions:</b> leaders have <b>identifiable, measurable personal traits</b> that <b>distinguish them from non-leaders</b> and can <b>predict who will lead</b>. Early versions said these are inherited. Modern research treats traits as <b>influences on potential, not a guarantee</b>, with skills, experience and the situation also mattering.</li>
+<li><b>Difference from Great Man:</b> you don't need to be a historic figure. Leadership traits are spread more widely, and the approach is more scientific and empirical.</li>
+<li><b>Stogdill (1948)</b> reviewed over 100 trait studies spanning 40 years. Trait categories: physiological, demographic, personality, intellective, task-related, social. His 1974 survey lists drive for responsibility, persistence, risk-taking and originality, initiative, self-confidence, accepting consequences, tolerating stress and frustration, influencing others.</li>
+<li><b>Mann (1959):</b> intelligence, masculinity, adjustment, dominance, extraversion, conservatism.</li>
+<li><b>Kirkpatrick and Locke (1991):</b> drive, leadership motivation, honesty and integrity, self-confidence, cognitive ability, knowledge of the business.</li>
+<li><b>Criticisms:</b> no universal list of traits · the same traits don't work in every context or culture · <b>ignores the situation</b> · traits like integrity or charisma are hard to measure · describes who leaders are, not what they do.</li>
+<li><b>Still relevant?</b> Largely replaced by more dynamic theories, but it laid the groundwork for understanding the personal attributes behind effective leadership.</li></ul>
+<h4>Later theories and styles</h4>
+<p><b>Behavioural</b> (environment and conditioning shape leaders) · <b>Situational/contingency</b> (adapt your style: commanding, coaching, persuading, participating, delegating) · <b>Transactional</b> (rewards and penalties, order and structure; most common in corporate workplaces) · <b>Transformational</b> (positive relationships and inspiration; often seen as the most effective today).</p>
+<p><b>Styles:</b> coach, visionary, servant, autocratic, laissez-faire, democratic, pacesetter, bureaucratic.</p>
+<p><b>Leadership myths</b> Kelly debunks: leadership is rare · leaders are charismatic · leaders exist only at the top · leaders control and direct (really, they empower) · leaders are born, not made.</p>` },
   { id: "mgr", name: "Managers and management", modes: ["cards", "drill", "written"], why: "Definitions, levels, skills and roles. Learn the lists, then practise applying them to a real manager.", notes: notes.mgr },
   { id: "classic", name: "Classical theory: Taylor, Fayol, Weber", modes: ["written", "cards", "drill"], why: "The sample exam question is on this. Practise the 'why then?' and 'which organisations benefit?' answers.", notes: notes.classic },
   { id: "motiv", name: "Motivation: Maslow, Mayo, Herzberg", modes: ["cards", "written", "drill"], why: "Three theories, each with findings to apply. Flashcards first, then exam answers.", notes: notes.motiv },
@@ -48,6 +71,20 @@ const topics = [
 
 const Q = (t, q, o, a, e) => ({ t, q, o, a, e });
 const questions = [
+  Q("lead", "'Managers do things right; leaders…'", ["…do things fast", "…do the right things", "…control resources", "…follow rules"], 1, "Management plans and controls; leadership inspires and creates change."),
+  Q("lead", "Great Man Theory is most associated with:", ["Stogdill", "Thomas Carlyle", "Kotter", "Mintzberg"], 1, "'The history of the world is but the biography of great men.'"),
+  Q("lead", "A core assumption of Great Man Theory is that leaders are:", ["Made through training", "Born, not made", "Chosen by followers", "Defined by the situation"], 1, ""),
+  Q("lead", "Which is a criticism of Great Man Theory?", ["Too scientific", "Gender bias and elitism", "Too focused on followers", "Too many traits"], 1, "It also ignores context and followers and can't be disproved."),
+  Q("lead", "How does Trait Theory differ from Great Man Theory?", ["It says leaders are made", "Leaders needn't be historic figures, and traits are measured scientifically", "It ignores personality", "It focuses on followers"], 1, ""),
+  Q("lead", "Stogdill (1948) reviewed:", ["10 CEOs", "Over 100 trait studies across four decades", "Military leaders only", "The Hawthorne plant"], 1, ""),
+  Q("lead", "Which is one of Kirkpatrick and Locke's (1991) core traits?", ["Height", "Knowledge of the business", "Masculinity", "Wealth"], 1, "Also drive, leadership motivation, honesty and integrity, self-confidence, cognitive ability."),
+  Q("lead", "The main criticism of Trait Theory is that it:", ["Ignores the situation and context", "Is too complex", "Focuses on followers", "Has too few studies"], 0, ""),
+  Q("lead", "A leader who rises informally without a formal position, like Jim Larkin, is a(n):", ["Assigned leader", "Emergent leader", "Bureaucratic leader", "Transactional leader"], 1, ""),
+  Q("lead", "Power based on being liked and admired is:", ["Legitimate", "Referent", "Coercive", "Reward"], 1, "French and Raven: referent, expert, legitimate, reward, coercive, informational."),
+  Q("lead", "Power from specialist knowledge is:", ["Expert", "Legitimate", "Reward", "Referent"], 0, ""),
+  Q("lead", "Leadership based on rewards, penalties, order and structure is:", ["Transformational", "Transactional", "Servant", "Laissez-faire"], 1, ""),
+  Q("lead", "A leader who delegates and gives little supervision is:", ["Autocratic", "Laissez-faire", "Pacesetter", "Bureaucratic"], 1, ""),
+  Q("lead", "Kotter (1990) argued that:", ["Leadership replaces management", "Both leadership and management are essential", "Management is outdated", "Only CEOs lead"], 1, ""),
   Q("mgr", "Efficiency means:", ["Doing the right things", "Doing things right: the most output from the least input", "Achieving goals at any cost", "Hiring more staff"], 1, "Effectiveness = doing the right things (achieving goals)."),
   Q("mgr", "Effectiveness means:", ["Minimising costs", "Achieving the organisation's goals", "Working faster", "Following rules"], 1, ""),
   Q("mgr", "Which skill matters MOST for top managers (Katz)?", ["Technical", "Conceptual", "Clerical", "Manual"], 1, "Technical matters most at first-line level. Human skills matter at every level."),
@@ -86,6 +123,20 @@ const questions = [
 
 const C = (t, f, b) => ({ t, f, b });
 const cards = [
+  C("lead", "Definition of leadership", "A process whereby an individual influences a group to achieve a common goal. Process · influence · groups · common goals."),
+  C("lead", "Leaders vs managers", "Managers do things right (plan, organise, control); leaders do the right things (inspire, influence, change). Kotter: both essential."),
+  C("lead", "Great Man Theory: core assumptions", "Born not made · rare few with exceptional qualities · emerge when needed · shape history · individual, not context."),
+  C("lead", "Great Man Theory: who and when", "Thomas Carlyle (and Galton), 19th century. Churchill, Alexander the Great, Lincoln."),
+  C("lead", "Great Man Theory: criticisms", "Elitist, gender and cultural bias, ignores context and followers, unfalsifiable, no empirical evidence."),
+  C("lead", "Trait Theory: core assumptions", "Identifiable, measurable traits distinguish leaders and predict who leads. Modern view: traits influence potential, not destiny."),
+  C("lead", "Stogdill (1948)", "Reviewed 100+ trait studies. Categories: physiological, demographic, personality, intellective, task-related, social."),
+  C("lead", "Kirkpatrick and Locke (1991)", "Drive, leadership motivation, honesty and integrity, self-confidence, cognitive ability, knowledge of the business."),
+  C("lead", "Mann (1959)", "Intelligence, masculinity, adjustment, dominance, extraversion, conservatism."),
+  C("lead", "Trait Theory: criticisms", "No universal trait list, ignores situation, hard to measure, says who leaders are, not what they do."),
+  C("lead", "Assigned vs emergent leader", "Formal position (CEO) vs rises informally (Jim Larkin, Greta Thunberg)."),
+  C("lead", "French and Raven: 6 sources of power", "Referent, expert, legitimate, reward, coercive, informational."),
+  C("lead", "Transactional vs transformational", "Rewards and penalties, order (most common at work) vs inspiration and relationships (often most effective)."),
+  C("lead", "Leadership myths", "Rare · charismatic · only at the top · leaders control (they empower) · born, not made."),
   C("mgr", "Efficiency vs effectiveness", "Doing things right (least input per output) vs doing the right things (achieving goals)."),
   C("mgr", "Three levels of management", "Top (strategy) · middle (turn strategy into plans) · first-line (day-to-day, supervise staff)."),
   C("mgr", "Katz's three skills", "Technical (first-line), human (all levels), conceptual (top)."),
@@ -121,6 +172,18 @@ const cards = [
 
 const W = (t, src, marks, q, points) => ({ t, src, marks, q, points });
 const written = [
+  W("lead", "Kelly's exam-prep slide (Leadership)", 15, "Outline the core assumptions of Great Man Theory and Trait Theory.", [
+    "Name each theory clearly, with its origin (Carlyle, 19th century; Stogdill and trait researchers, 1930s–40s)",
+    "Great Man: leaders are born, not made; a rare few; emerge when needed; shape history",
+    "Trait: identifiable, measurable traits distinguish leaders and predict who will lead",
+    "Show how Trait Theory moved on: no need to be historic, more scientific, later research adds learning and context",
+    "Distinguish an assumption (a belief about how leadership works) from an example trait (e.g. self-confidence)"]),
+  W("lead", "Leadership slides", 15, "Critically evaluate Trait Theory of leadership. Is it still relevant today?", [
+    "Explain the theory and give trait lists (Stogdill 1948/1974, Kirkpatrick and Locke 1991)",
+    "Strength: more empirical than Great Man; identifies desirable traits leaders can develop",
+    "Criticism: no universal list of traits; ignores situation and context",
+    "Criticism: traits hard to measure; says who leaders are, not what they do",
+    "Relevance: largely replaced by situational and transformational theories, but laid the groundwork; modern view treats traits as potential, not destiny"]),
   W("mgr", "Week 2 slides (Managers & Management)", 15, "Using Mintzberg's managerial roles, analyse the work of a manager you know or have researched (e.g. Elliott Hill, CEO of Nike). Distinguish efficiency from effectiveness in your answer.", [
     "Mintzberg observed what managers actually do: brief, varied, fragmented work",
     "Interpersonal roles with examples: figurehead, leader, liaison",
