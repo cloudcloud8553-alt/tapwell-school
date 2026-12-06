@@ -36,6 +36,8 @@ env: `${std}
 <p><span class="k">Globalisation</span> is the growing integration of economies through trade, investment, technology and the movement of people. Drivers: technology, falling transport costs, trade agreements (EU single market), multinationals. Opportunities: bigger markets, cheaper inputs, economies of scale. Threats: global competition, supply-chain risk, exposure to shocks elsewhere. Ireland is a small open economy that depends heavily on FDI.</p>
 <p><span class="k">SWOT</span>: Strengths and Weaknesses are <b>internal</b>. Opportunities and Threats are <b>external</b> (they often come from the PESTEL). Match strengths to opportunities, and fix the weaknesses that expose you to threats.</p>
 <p><span class="k">Porter's five forces</span> (industry competitiveness): threat of new entrants, bargaining power of suppliers, bargaining power of buyers, threat of substitutes, and rivalry among existing competitors. Strong forces mean lower industry profitability.</p>
+<p><span class="k">When to use Porter rather than other tools:</span> Porter analyses one <b>industry's</b> competitiveness and attractiveness, so use it to decide whether to enter or invest in a market, or to see where power lies. PESTEL scans the wider <b>macro</b> environment. SWOT looks at <b>one firm</b>, internal and external. Porter suits a stable industry with clear boundaries, and is weaker for fast-changing digital markets or complementary partnerships.</p>
+<p><span class="k">Scanning the macro environment</span> means systematically monitoring external forces (PESTEL) to spot opportunities and threats early, so strategy can adapt before competitors do.</p>
 <p>Exam tip: apply every factor to the case company (Purcells in the case study). Generic lists score poorly.</p>`,
 };
 
@@ -172,6 +174,67 @@ const cards = [
 
 const W = (t, src, marks, q, points) => ({ t, src, marks, q, points });
 const written = [
+  W("motiv", "Autumn 2025/26 Q1 (25 marks)", 25, "(a) Explain the Hawthorne Effect. [5] (b) Based on it, suggest an initiative managers could introduce to improve productivity. [10] (c) Critics argue the Hawthorne studies were too narrow, based on one industry, limiting generalisability. Discuss this criticism and its implications for modern organisations. [10]", [
+    "(a) Output rises because workers feel observed and valued (Mayo, Western Electric, Chicago, 1924–33), not because of the physical change",
+    "(b) A concrete initiative: e.g. regular one-to-one check-ins, recognition schemes, team huddles, involving staff in decisions. Say why it works (attention, belonging, informal groups)",
+    "(c) Criticism: one factory, one country, mostly women assemblers in the 1920s, weak controls, so results may not transfer",
+    "(c) Implications: test initiatives in your own context, measure results over time, don't assume attention alone sustains productivity",
+    "(c) Balance: the core finding (social needs matter) is still supported, e.g. modern engagement and wellbeing programmes"]),
+  W("motiv", "Autumn 2025/26 Q2 + Winter 2025/26 Q4 (25 marks)", 25, "(a) Explain Maslow's theory of motivation. [5] (b) Describe how managers can apply it to enhance productivity. [10] (c) Compare and contrast Maslow's and Herzberg's theories, outlining key similarities and differences. [10]", [
+    "(a) Five levels: physiological, safety, social, esteem, self-actualisation. Lower needs first; a satisfied need no longer motivates",
+    "(b) One workplace action per level: fair pay, secure contracts and pensions, team events, recognition and promotion, challenging projects and training",
+    "(c) Similar: both content theories; Herzberg's hygiene factors ≈ Maslow's lower needs, motivators ≈ esteem and self-actualisation",
+    "(c) Different: Maslow is a hierarchy (one scale, in order); Herzberg is two separate scales (dissatisfaction vs satisfaction)",
+    "(c) Different: Herzberg is work-specific and research-based (interviews); Maslow is a general human theory. Herzberg says pay doesn't motivate; Maslow says it meets basic needs"]),
+  W("env", "Autumn 2025/26 Q3 (25 marks)", 25, "Your client wishes to invest €100,000 in a Limerick business but can't decide between a restaurant and a supermarket. Apply Porter's Five Forces to the Irish supermarket sector and the Irish restaurant sector. Identify which is more competitive, and decide which your client should invest in, with a rationale and industry examples.", [
+    "Supermarkets: very high entry barriers (scale, supplier deals: Tesco, Dunnes, SuperValu, Aldi, Lidl); high buyer power (price-sensitive); strong supplier leverage held by chains; intense rivalry",
+    "Restaurants: low entry barriers but high failure rate; buyers have many choices; substitutes (takeaway, Deliveroo, cooking at home); rivalry high locally; rising costs (rent, wages, energy)",
+    "Verdict on which is more competitive, with reasons per force",
+    "Recommendation for €100k: a supermarket can't realistically be entered at that scale (a franchise like Centra/Spar could be); a restaurant is enterable but riskier",
+    "Clear rationale and Limerick or Irish examples throughout"]),
+  W("env", "Autumn 2025/26 Q4 (25 marks)", 25, "EasyScoot, a small Irish e-scooter company, plans to expand into Portugal. Using a strategic framework of your choice, analyse the key external factors that could influence the decision. Give examples for each factor and conclude with the potential risks and opportunities.", [
+    "Name the framework (PESTEL) and say why it suits a macro-environment decision",
+    "Political/Legal: EU single market (no tariffs), Portuguese e-scooter rules (speed limits, helmet and licensing rules), city permits",
+    "Economic: euro (no currency risk), Portuguese incomes and tourism demand, competitor pricing (Lime, Bolt)",
+    "Social: tourism in Lisbon and Porto, attitudes to micromobility, safety concerns · Technological: battery tech, apps, charging infrastructure",
+    "Environmental: green transport push, EU climate targets, hilly cities affecting range",
+    "Conclusion weighing risks (regulation, strong competitors) against opportunities (tourism, EU green funding)"]),
+  W("classic", "Autumn 2025/26 Q5 (25 marks)", 25, "(a) Explain the main principles of classical management theory. [5] (b) Discuss how they have influenced modern organisational practices. [10] (c) Critically evaluate one key limitation of applying classical theory in today's dynamic business environment. [10]", [
+    "(a) Taylor (scientific management, one best way), Fayol (5 functions, 14 principles), Weber (bureaucracy: hierarchy, rules, merit)",
+    "(b) Modern links: standard operating procedures, KPIs and time targets (call centres, Amazon warehouses), org charts and job descriptions, merit-based HR",
+    "(c) Pick ONE limitation and go deep: e.g. treats workers as machines, so it ignores motivation and creativity",
+    "(c) Why it matters now: knowledge work, innovation, fast change, gig and remote work need flexibility and empowerment",
+    "(c) Evaluate: still useful for routine, high-volume work; a limitation, not a total failure"]),
+  W("mgr", "Winter 2025/26 Q1 (25 marks)", 25, "(a) Discuss Mintzberg's managerial roles and the inspiration behind his research. Explain how his work challenged traditional views of management. [10] (b) Evaluate what modern managers can learn from his findings about real-world practice, including leadership, teamwork and day-to-day operations. Use industry examples. [15]", [
+    "(a) He observed real executives (structured observation of CEOs) instead of theorising: what do managers actually do?",
+    "(a) 10 roles in 3 groups: interpersonal (figurehead, leader, liaison), informational (monitor, disseminator, spokesperson), decisional (entrepreneur, disturbance handler, resource allocator, negotiator)",
+    "(a) Challenged Fayol's neat planning-organising-controlling: real work is brief, fragmented, varied, and verbal",
+    "(b) Lessons: managers need to switch roles fast, prioritise (Eisenhower matrix), value informal communication and networking",
+    "(b) Industry examples, e.g. Elliott Hill at Nike as figurehead and disturbance handler, a hospital ward manager juggling roles"]),
+  W("classic", "Winter 2025/26 Q2 (25 marks)", 25, "The Industrial Revolution gave birth to a variety of management theories, many still relevant and essential today. Discuss this statement, referring to classical management theories.", [
+    "Context: industrialisation, big factories, mass production, unskilled workforce, so a need to organise, supervise and control",
+    "Taylor: scientific management, time-and-motion, standardisation, piece rates. Today: lean, fast food, logistics",
+    "Fayol: functions and 14 principles (unity of command, scalar chain). Today: org structures, management training",
+    "Weber: bureaucracy (rules, hierarchy, merit). Today: public sector, banks, compliance",
+    "Balanced conclusion: still relevant for efficiency and structure, but softened by behavioural theory (Mayo) and modern flexible working"]),
+  W("env", "Winter 2025/26 Q3 (25 marks)", 25, "(a) Explain the business macro-environment. [5] (b) Define 'scanning the macro environment' and explain why organisations need to do it. [10] (c) For an industry of your choice, conduct an environmental scan identifying at least four key external influences. [10]", [
+    "(a) Wide external forces the firm can't control, as opposed to the micro-environment (customers, suppliers, competitors)",
+    "(b) Systematically monitoring PESTEL forces to spot opportunities and threats early",
+    "(b) Why: anticipate change, inform strategy, reduce risk, find opportunities before competitors",
+    "(c) Pick one industry (e.g. Irish hospitality) and give at least four specific influences with impact, e.g. VAT rate changes, minimum wage rises, staycation trends, booking technology",
+    "(c) Say whether each is an opportunity or a threat"]),
+  W("motiv", "Winter 2025/26 Q4(b) (15 marks)", 15, "Choose an industry (e.g. healthcare, education, banking and finance, gaming, hospitality) and suggest how management could apply ONE motivational theory (Maslow or Herzberg) to increase employee performance and retention.", [
+    "Name the industry and the theory clearly",
+    "Diagnose the industry's motivation problem (e.g. hospitality: low pay, burnout, high turnover)",
+    "Herzberg route: fix hygiene (fair pay, rosters, conditions), then add motivators (recognition, responsibility, progression)",
+    "Or Maslow route: one action per level for that industry",
+    "Link explicitly to performance AND retention, with a realistic example"]),
+  W("env", "Winter 2025/26 Q5 (25 marks)", 25, "(a) Explain when and why a business might use Porter's Five Forces rather than other strategic tools. [10] (b) Apply Porter's Five Forces to an industry of your choice (tech, media, healthcare, hospitality, fast fashion). Explain how each force affects profitability and long-term sustainability.", [
+    "(a) Porter = industry attractiveness and where power lies; use it when deciding to enter or invest in an industry",
+    "(a) Contrast with PESTEL (macro) and SWOT (one firm)",
+    "(b) Each of the five forces for the chosen industry, e.g. fast fashion: low entry barriers online (Shein), high buyer power, many substitutes (second-hand, Vinted), supplier power low, intense rivalry",
+    "(b) For each force, say whether it raises or lowers profitability",
+    "(b) Long-term sustainability: e.g. regulation and sustainability pressure on fast fashion, and how firms respond"]),
   W("lead", "Kelly's exam-prep slide (Leadership)", 15, "Outline the core assumptions of Great Man Theory and Trait Theory.", [
     "Name each theory clearly, with its origin (Carlyle, 19th century; Stogdill and trait researchers, 1930s–40s)",
     "Great Man: leaders are born, not made; a rare few; emerge when needed; shape history",
@@ -259,7 +322,7 @@ module.exports = {
       format: "Case study questions on the current topic: Reading the Business Landscape", info: "a2",
       modes: ["info", "written", "cards", "notes"], topics: ["env"] },
     { id: "final", title: "Christmas exam", date: "2026-12-09", when: "Wed 9 Dec · 14:00–16:00", weight: "70%",
-      format: "Written essay-style answers: explain, analyse and apply theory to real organisations",
+      format: "2 hours · answer 4 of 5 questions · 25 marks each (about 30 min per question)",
       modes: ["written", "cards", "drill", "notes"] },
   ],
   sources: "Business Management Moodle: classical theory, Mayo and Herzberg slides, Taylorism exam-prep slide and the sample exam question. Week 1–3, Maslow and business-environment slides are PDFs, so those notes follow standard theory.",
