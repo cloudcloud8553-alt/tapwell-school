@@ -674,7 +674,7 @@ function modeWritten(panel, ctx, topic) {
 // ---------- printable open-book sheet ----------
 function modeSheet(panel, ctx) {
   const P = ctx.pack._all || ctx.pack, src = P.sheet;
-  const note = P.sheetNote || "Printed notes are allowed in the test. Bring this plus your worked tutorial answers.";
+  const note = P.sheetNote || "";
   panel.innerHTML = `<div class="sheet stack printable">
     <div class="row noprint"><button class="btn" id="recall" aria-pressed="false">Recall mode: off</button><span class="muted" style="font-size:13px">${esc(note)}</span></div>
     ${src || "<p>No sheet for this test.</p>"}

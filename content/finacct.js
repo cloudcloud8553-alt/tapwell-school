@@ -338,6 +338,7 @@ Acc dep on disposal = D1 + D2 + … (years held, none in year of sale)</div>
 module.exports = {
   slug: "financial-accounting-principles",
   topics, questions, cards, written, sheet,
+  sheetNote: "Depreciation assignment only: printed notes allowed (no laptops or phones). Bring this plus your worked tutorial answers.",
   calc: [
     { id: "dep-sl", t: "dep" }, { id: "dep-rb", t: "dep" }, { id: "dep-months", t: "dep" },
     { id: "dep-disposal", t: "disp" }, { id: "trade-in", t: "disp" }, { id: "dep-charge-pool", t: "disp" },
