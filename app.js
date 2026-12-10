@@ -150,7 +150,7 @@ function renderTest(m, pack, test) {
         return `<div class="pt"><h3>${esc(t.name)}</h3><div class="tech">${list.map(x => `<button class="tbtn" data-mode="${x}" data-topic="${t.id}">${TECH_LABEL[x]}</button>`).join("")}</div><p class="why">${esc(t.why)}</p></div>`;
       }).join("")}</div></section>` : ""}
     <section class="stack" id="study">
-      <nav class="tabs" role="tablist">${modes.map((x, i) => `<button class="tab" role="tab" id="tab-${x}" data-tab="${x}" aria-selected="${i === 0}">${MODE_LABEL[x]}</button>`).join("")}</nav>
+      <nav class="tabs" role="tablist">${modes.map((x, i) => `<button class="tab" role="tab" id="tab-${x}" data-tab="${x}" aria-selected="${i === 0}">${(x === "sheet" && (pack._all || pack).sheetLabel) || MODE_LABEL[x]}</button>`).join("")}</nav>
       <div id="panel"></div>
     </section>${footer}`;
   const open = (mode, topic) => {
@@ -673,9 +673,17 @@ function modeWritten(panel, ctx, topic) {
 
 // ---------- printable open-book sheet ----------
 function modeSheet(panel, ctx) {
-  const src = (ctx.pack._all || ctx.pack).sheet;
-  panel.innerHTML = `<div class="sheet stack printable">${src || "<p>No sheet for this test.</p>"}
-    <div class="row noprint"><button class="btn" id="print">Print this sheet</button><span class="muted" style="font-size:13px">Printed notes are allowed in the test. Bring this plus your worked tutorial answers.</span></div></div>`;
+  const P = ctx.pack._all || ctx.pack, src = P.sheet;
+  const note = P.sheetNote || "Printed notes are allowed in the test. Bring this plus your worked tutorial answers.";
+  panel.innerHTML = `<div class="sheet stack printable">
+    <div class="row noprint"><button class="btn" id="recall" aria-pressed="false">Recall mode: off</button><span class="muted" style="font-size:13px">${esc(note)}</span></div>
+    ${src || "<p>No sheet for this test.</p>"}
+    <div class="row noprint"><button class="btn" id="print">Print this sheet</button></div></div>`;
+  const box = panel.querySelector(".printable"), rb = panel.querySelector("#recall");
+  rb.onclick = () => { const on = box.classList.toggle("recall"); rb.textContent = `Recall mode: ${on ? "on" : "off"}`; rb.setAttribute("aria-pressed", on);
+    box.querySelectorAll(".shown").forEach(e => e.classList.remove("shown")); };
+  box.addEventListener("click", e => { if (!box.classList.contains("recall")) return;
+    const t = e.target.closest(".formula, .tablewrap, ul, ol, .trap"); if (t && box.contains(t)) t.classList.toggle("shown"); });
   panel.querySelector("#print").onclick = () => { document.body.classList.add("printing"); window.print(); setTimeout(() => document.body.classList.remove("printing"), 500); };
 }
 
