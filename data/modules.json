@@ -149,27 +149,41 @@
    "modules": [
     {
      "slug": "cost-accounting-fundamentals",
-     "name": "Cost Accounting – Fundamentals"
+     "name": "Cost Accounting – Fundamentals",
+     "code": "ACCT 06069",
+     "lecturer": "Gillian Cunneen",
+     "papers": true
     },
     {
      "slug": "entrepreneurship",
-     "name": "Entrepreneurship"
+     "name": "Entrepreneurship",
+     "note": "No end-of-year exam paper on file: likely continuous assessment. Assignment briefs and notes go up here as they're set."
     },
     {
      "slug": "financial-accounting-fundamentals",
-     "name": "Financial Accounting Fundamentals"
+     "name": "Financial Accounting Fundamentals",
+     "code": "ACCT 06049",
+     "lecturer": "Margaret O'Sullivan",
+     "papers": true
     },
     {
      "slug": "it-data-analysis",
-     "name": "Information Technology and Data Analysis Application"
+     "name": "Information Technology and Data Analysis Application",
+     "note": "No end-of-year exam paper on file: likely continuous assessment. Assignment briefs and notes go up here as they're set."
     },
     {
      "slug": "macroeconomics",
-     "name": "Introduction to Macroeconomics"
+     "name": "Introduction to Macroeconomics",
+     "code": "ECON 06030",
+     "lecturer": "Richard Boylan",
+     "papers": true
     },
     {
      "slug": "quantitative-methods",
-     "name": "Quantitative Methods for Business"
+     "name": "Quantitative Methods for Business",
+     "code": "ACCT 06055",
+     "lecturer": "Michelle Ahern",
+     "papers": true
     }
    ]
   },

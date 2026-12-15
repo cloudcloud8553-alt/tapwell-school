@@ -43,3 +43,10 @@ Content lives in `content/papers/<slug>.js` (or `.json`): `areas`, `papers` (wit
 `node content/build.js` writes `data/<slug>.papers.json` and warns if a paper's parts don't add up to the question total.
 The engine is `papers.js` (figures, guided calculations, full-paper mode, scores in localStorage).
 The site is installable on iPhone: Share → Add to Home Screen (manifest + icons are let through the password gate).
+
+### Semester 2 past papers (added Dec 2026)
+- Quantitative Methods (ACCT 06055): Summer 2023/24, 2024/25
+- Cost Accounting Fundamentals (ACCT 06069): Summer 2023/24, 2024/25
+- Financial Accounting Fundamentals (ACCT 06049): Summer 2023/24, 2024/25 (Q1 compulsory via `required:[1]`)
+- Intro to Macroeconomics (ECON 06030, Richard Boylan): Summer 2023/24, 2024/25
+- Summer 2025/26 papers not yet available. Entrepreneurship and IT & Data Analysis have no exam papers.
