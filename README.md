@@ -32,9 +32,17 @@ Set `SITE_PASSWORD` under Netlify → Site configuration → Environment variabl
 
 `/trading/` is a separate library of finance simulators. The password `TRADING` (any case) opens only `/trading/`; the class password opens everything, and the study home has a small "Trading" link at the bottom left. To change it, set `TRADING_PASSWORD` in Netlify's environment variables.
 
-Accounting games (`account-sort`, `double-entry`, `break-even`, `accept-reject`, `variances`, `take-home`, `ratios`) use the shared engine in `trading/games.js`. Each has an `index.html` shell and a `game.js` with its questions. Take-home Pay uses 2026 Irish rates; update `take-home/game.js` after each Budget.
+The trading floor (Dec 2026 revamp) is an arcade of seven games plus the compound simulator. Shared look and helpers live in `trading/arcade.css` and `trading/arcade.js` (sound effects, mute, best scores in localStorage under `arc.`, toasts, confetti). Each game is `trading/<slug>/index.html` + `game.css` + `game.js`:
 
-Add a tool: put its page in `trading/<slug>/index.html` (copy `trading/compound/` as the template), then add an entry to `TOOLS` in `trading/index.html`.
+- `leverage` Leverage Roulette: live chart, 1–100x, liquidation, fees, "right but early".
+- `market-maker` Market Maker: quote bid/ask on dice, cards and Limerick rain; bots with personalities.
+- `bookie` The Bookie: set odds on a Galway race card; punters and a sharp syndicate; overround lessons.
+- `cook-the-books` Cook the Books: CFO tricks that borrow from next year; each explains the real accounting rule.
+- `real-or-random` Real or Random?: real price windows vs random walks. Data in `real-or-random/data.json` (S&P 500 Shiller monthly, Brent, gold, VIX, GME/AMC 2021, AAPL, TSLA, dot-com tech) from public GitHub datasets.
+- `fermi-fight` Fermi Fight: estimation with ranges, 1–4 players. Answers checked against CSO, DIGI, daa and other sources in Dec 2026; update stale ones (e.g. Dublin Airport passengers) yearly.
+- `semester-survival` Semester Survival: budget roguelike; rough Limerick prices, minimum wage €14.15 (2026).
+
+Add a game: copy a game folder, then add an entry to `GAMES` in `trading/index.html` (`fmt` formats its saved best score).
 
 ## Past papers (added Dec 2026)
 Modules with `"papers": true` in `data/modules.json` get a past-paper section at `#<slug>--papers`.

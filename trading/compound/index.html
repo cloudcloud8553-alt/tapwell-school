@@ -7,19 +7,16 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#2453D6">
+<meta name="theme-color" content="#0a0d14">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/trading/trading.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="/trading/arcade.css?v=1">
+<link rel="stylesheet" href="compound.css?v=1">
 </head>
-<body>
+<body style="--g:var(--up);--g2:var(--up2)">
 <div class="wrap">
-  <div class="top">
-    <a class="brand" href="/trading/">tapwell<span class="dot">.</span><small>trading</small></a>
-    <nav class="toplinks"><a href="/logout">Log out</a></nav>
-  </div>
-  <nav class="crumbs"><a href="/trading/">Library</a><span>/</span><span>Compound growth</span></nav>
+  <div id="topbar"></div>
   <section class="hero">
     <h1>Compound growth simulator</h1>
     <p class="muted">Invest weekly through college, then monthly after. 300 random futures over 20 years, with real up and down months.</p>
@@ -67,8 +64,10 @@
       </details>
     </div>
   </div>
-  <footer>For education only. Not financial advice. Simulated results don't predict real returns.</footer>
+  <footer class="fine">For education only. Not financial advice. Simulated results don't predict real returns.</footer>
 </div>
+<script src="/trading/arcade.js?v=1"></script>
+<script>document.getElementById("topbar").innerHTML = A.bar("Compound growth");</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 "use strict";

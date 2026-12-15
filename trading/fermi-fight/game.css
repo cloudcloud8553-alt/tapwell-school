@@ -1,0 +1,31 @@
+.ftop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.q{font:700 clamp(21px,5.4vw,28px)/1.25 var(--body)}
+.qn{font:700 12px var(--mono);letter-spacing:2px;color:var(--g)}
+.guess input{width:100%;min-height:60px;border-radius:14px;border:2px solid var(--line2);background:var(--bg2);font:800 28px var(--mono);padding:8px 14px;color:var(--ink)}
+.guess input:focus{border-color:var(--g);outline:none}
+.prev{font:700 14px var(--mono);color:var(--mut);min-height:22px}
+.mult{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mult button{min-height:44px;border-radius:11px;border:1px solid var(--line2);background:var(--panel);font:800 14px var(--mono)}
+.bands{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.bands button{min-height:62px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.bands button b{font:800 16px var(--mono)}
+.bands button span{font:700 11px var(--mono);color:var(--mut)}
+.bands button[aria-pressed="true"]{background:var(--g);border-color:var(--g);color:#1a0612}
+.bands button[aria-pressed="true"] span{color:#1a0612}
+.range{font:700 14px var(--mono);color:var(--mut);text-align:center}
+.pass{min-height:50vh;display:grid;place-items:center;text-align:center;gap:16px}
+.pass h2{font:400 clamp(26px,8vw,40px) var(--display);color:var(--g)}
+.ans{font:800 clamp(36px,10vw,56px)/1 var(--mono);color:var(--g)}
+.line{position:relative;height:70px;margin:10px 4px}
+.line .ax{position:absolute;left:0;right:0;top:34px;height:2px;background:var(--line2)}
+.line .rg{position:absolute;top:24px;height:22px;border-radius:8px;opacity:.85}
+.line .tr{position:absolute;top:8px;width:3px;height:54px;background:var(--amber);border-radius:2px;box-shadow:0 0 10px var(--amber)}
+.line .tr::after{content:"✓";position:absolute;top:-16px;left:-4px;font-size:12px;color:var(--amber)}
+.res{display:grid;gap:8px}
+.res .r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--bg2);border:1px solid var(--line)}
+.res .r small{display:block;font:600 12px var(--mono);color:var(--mut)}
+.res .r b{font:800 18px var(--mono)}
+.names{display:grid;gap:8px}
+.names input{min-height:48px;border-radius:12px;border:1px solid var(--line2);background:var(--bg2);padding:8px 12px;font:700 16px var(--body)}
+.fact{font-size:15px}
+.res .r small .verdict{display:block;margin-top:4px;font:700 13px var(--body);color:var(--ink)}
