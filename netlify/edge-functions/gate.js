@@ -5,7 +5,7 @@
 const COOKIE = "ts_auth";
 const TCOOKIE = "ts_trade";
 const DAYS = 120;
-const PUBLIC = new Set(["/favicon.svg", "/apple-touch-icon.png", "/favicon.ico"]);
+const PUBLIC = new Set(["/favicon.svg", "/apple-touch-icon.png", "/favicon.ico", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"]);
 
 async function token(pw) {
   const data = new TextEncoder().encode("tapwell-school:" + pw);
@@ -15,26 +15,34 @@ async function token(pw) {
 
 function page(error) {
   return new Response(`<!doctype html><html lang="en-IE"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Tapwell School</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Tapwell Study</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#7b5cff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Study">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@600;800&display=swap">
 <style>
-:root{--bg:#F2F5F8;--card:#fff;--ink:#16202F;--muted:#5A6577;--line:#D6DEE8;--accent:#2453D6;--accent-ink:#fff;--mint:#12A57C;--bad:#B42336}
-@media (prefers-color-scheme:dark){:root{--bg:#10151E;--card:#171E2A;--ink:#E6ECF4;--muted:#97A3B6;--line:#2A3445;--accent:#7EA2FF;--accent-ink:#0E1320;--mint:#3FDDB0;--bad:#FF7A8A;color-scheme:dark}}
+:root{color-scheme:light;--bg:#7b5cff;--ink:#26233a;--mut:#6c6888;--line:#e7e3f3;--v:#7b5cff;--v3:#5636d6;--no:#f0475f}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif;padding:16px}
-form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:28px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px}
-h1{margin:0;font-size:26px;letter-spacing:-.02em}.dot{color:var(--mint)}
-small{font:500 11px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-left:6px}
-p{margin:0;color:var(--muted)}.err{color:var(--bad)}
-input{font:inherit;padding:11px 12px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
-button{font:inherit;font-weight:600;padding:11px;border-radius:8px;border:0;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 20px);overflow:hidden;position:relative}
+body::before,body::after{content:"";position:absolute;border-radius:50%;background:#fff;opacity:.14}
+body::before{width:320px;height:320px;right:-90px;top:-110px}body::after{width:180px;height:180px;left:-60px;bottom:-50px}
+form{position:relative;background:#fff;border-radius:28px;padding:28px 24px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;box-shadow:0 8px 0 rgba(38,35,58,.18)}
+.logo{display:flex;align-items:center;gap:10px;font:700 24px Fredoka,Nunito,sans-serif;color:var(--v3)}
+.logo i{width:40px;height:40px;border-radius:13px;background:var(--v);color:#fff;display:grid;place-items:center;font-style:normal}
+h1{margin:4px 0 0;font:600 28px/1.1 Fredoka,Nunito,sans-serif}
+p{margin:0;color:var(--mut);font-weight:600}.err{color:var(--no)}
+input{font:800 17px Nunito,sans-serif;padding:13px 14px;border-radius:14px;border:2px solid var(--line);background:#fff;color:var(--ink);min-height:50px}
+input:focus{outline:3px solid var(--v);outline-offset:1px}
+button{font:800 17px Nunito,sans-serif;padding:13px;border-radius:14px;border:2px solid var(--v3);background:var(--v);color:#fff;cursor:pointer;min-height:52px;box-shadow:0 4px 0 var(--v3)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--v3)}
 </style></head><body>
 <form method="post" action="/login">
-<h1>tapwell<span class="dot">.</span><small>school</small></h1>
-<p>Enter your password to open the library.</p>
+<div class="logo"><i>t</i>tapwell study</div>
+<h1>Welcome back</h1>
+<p>Enter the password to open the library.</p>
 ${error ? '<p class="err">That password isn\'t right. Ask whoever sent you the link.</p>' : ""}
-<input type="password" name="password" aria-label="Password" placeholder="Password" autofocus required>
+<input type="password" name="password" aria-label="Password" placeholder="Password" autocomplete="current-password" required>
 <button>Open library</button>
 </form></body></html>`, { status: error ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }

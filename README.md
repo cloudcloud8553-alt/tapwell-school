@@ -35,3 +35,11 @@ Set `SITE_PASSWORD` under Netlify → Site configuration → Environment variabl
 Accounting games (`account-sort`, `double-entry`, `break-even`, `accept-reject`, `variances`, `take-home`, `ratios`) use the shared engine in `trading/games.js`. Each has an `index.html` shell and a `game.js` with its questions. Take-home Pay uses 2026 Irish rates; update `take-home/game.js` after each Budget.
 
 Add a tool: put its page in `trading/<slug>/index.html` (copy `trading/compound/` as the template), then add an entry to `TOOLS` in `trading/index.html`.
+
+## Past papers (added Dec 2026)
+Modules with `"papers": true` in `data/modules.json` get a past-paper section at `#<slug>--papers`.
+Content lives in `content/papers/<slug>.js` (or `.json`): `areas`, `papers` (with question stems) and `parts`
+(each question type, its Learn-it walkthrough, marking points and the years it appeared).
+`node content/build.js` writes `data/<slug>.papers.json` and warns if a paper's parts don't add up to the question total.
+The engine is `papers.js` (figures, guided calculations, full-paper mode, scores in localStorage).
+The site is installable on iPhone: Share → Add to Home Screen (manifest + icons are let through the password gate).

@@ -38,21 +38,42 @@ async function getPack(slug) {
   }
   return PACKS[slug];
 }
-const allModules = () => CAT.semesters.flatMap(s => s.modules.map(m => ({ ...m, sem: s })));
-const topBar = crumbs => `<div class="top"><a class="brand" href="#home">tapwell<span class="dot">.</span><small>school</small></a></div>` +
-  (crumbs ? `<nav class="crumbs">${crumbs.map(c => c[1] ? `<a href="#${c[1]}">${esc(c[0])}</a>` : `<span>${esc(c[0])}</span>`).join("<span>/</span>")}</nav>` : "");
-const footer = `<footer>Built from Moodle material for TUS students. Study aid only, not official course content.</footer>`;
+const allModules = () => CAT.semesters.flatMap(s => s.modules.map((m, i) => ({ ...m, sem: s, color: m.color || PALETTE[i % PALETTE.length] })));
+const PALETTE = ["violet", "coral", "mint", "sky", "pink", "sun"];
+function setAccent(c) {
+  const r = document.documentElement.style;
+  r.setProperty("--a", `var(--${c})`); r.setProperty("--a2", `var(--${c}2)`); r.setProperty("--a3", `var(--${c}3)`);
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue(`--${c}`).trim() || "#7b5cff";
+}
+const initials = name => name.replace(/[–-].*$/, "").split(/\s+/).filter(w => /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join("") || name[0];
+// banner: the coloured header on every page
+function banner({ title, sub, crumbs, chips, extra }) {
+  return `<header class="banner"><span class="blob" style="width:240px;height:240px;right:-70px;top:-90px"></span><span class="blob" style="width:110px;height:110px;right:200px;top:30px;opacity:.1"></span>
+    <div class="wrap">
+      <div class="topline"><a class="brand" href="#home"><i>t</i>tapwell study</a>${crumbs ? `<nav class="crumbs">${crumbs.map(c => c[1] ? `<a href="#${c[1]}">${esc(c[0])}</a>` : "").join("")}</nav>` : ""}</div>
+      <h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}
+      ${chips ? `<div class="chips">${chips}</div>` : ""}${extra || ""}
+    </div></header>`;
+}
+const footer = `<footer>Built from Moodle material and past papers for TUS students. Study aid only, not official course content.</footer>`;
+const page = (head, body) => { app.innerHTML = head + `<main class="wrap">${body}${footer}</main>`; };
 
 // ---------- router ----------
 let cleanup = null;
 async function route() {
   if (cleanup) { cleanup(); cleanup = null; }
   const h = decodeURIComponent(location.hash.slice(1)) || "home";
-  const [slug, testId] = h.split("--");
+  const [slug, part, ...rest] = h.split("--");
   const mod = allModules().find(m => m.slug === slug);
-  if (!mod) return renderHome();
+  if (!mod) { setAccent("violet"); renderHome(); window.scrollTo({ top: 0 }); return; }
+  setAccent(mod.color);
+  if (part === "papers" && mod.papers && window.Papers) {
+    await window.Papers.render({ app, mod, sub: rest.join("--"), banner, footer, page, setAccent, onCleanup: f => { cleanup = f; } });
+    if (!rest.length || !/^q-/.test(rest[0])) window.scrollTo({ top: 0 });
+    return;
+  }
   const pack = mod.pack ? await getPack(mod.slug) : null;
-  const test = pack && testId ? pack.tests.find(t => t.id === testId) : null;
+  const test = pack && part ? pack.tests.find(t => t.id === part) : null;
   if (test) renderTest(mod, pack, test); else renderModule(mod, pack);
   window.scrollTo({ top: 0 });
 }
@@ -60,67 +81,60 @@ window.addEventListener("hashchange", route);
 
 // ---------- home ----------
 function renderHome() {
-  document.title = "Tapwell School";
+  document.title = "Tapwell Study";
+  const semId = store.get("sem", CAT.current);
+  const sem = CAT.semesters.find(s => s.id === semId) || CAT.semesters.find(s => s.id === CAT.current);
   const upcoming = allModules().flatMap(m => (m.tests || []).map(t => ({ m, t })))
     .filter(x => !x.t.done && (daysUntil(x.t.until || x.t.date) >= 0 || !parseDate(x.t.date).exact))
-    .sort((a, b) => parseDate(a.t.date).date - parseDate(b.t.date).date);
-  const open = store.get("openShelves", [CAT.current]);
-  app.innerHTML = topBar() + `
-    <section class="hero">
-      <span class="eyebrow">${esc(CAT.programme)}</span>
-      <h1>Your module library</h1>
-      <p class="muted">Every module gets a library. Material goes up about a week before each test, set up with the study method that suits each topic.</p>
-    </section>
+    .sort((a, b) => parseDate(a.t.date).date - parseDate(b.t.date).date).slice(0, 5);
+  const mods = allModules().filter(m => m.sem.id === sem.id);
+  page(banner({
+    title: "Your study library", sub: esc(CAT.programme),
+    extra: `<div class="sems" role="group" aria-label="Semester">${CAT.semesters.map(s => `<button class="sem" data-sem="${s.id}" aria-pressed="${s.id === sem.id}">${esc(s.label.replace("Year ", "Y").replace(" · Semester ", " · S"))}${s.id === CAT.current ? "<small>now</small>" : ""}</button>`).join("")}</div>`
+  }), `
     ${upcoming.length ? `<section class="stack"><h2>Up next</h2><div class="upnext">${upcoming.map(({ m, t }) => {
       const { date, exact } = parseDate(t.date);
-      return `<a class="un" href="#${m.slug}--${t.id}">
+      return `<a class="un" href="#${m.slug}--${t.id}" style="--a:var(--${m.color});--a2:var(--${m.color}2);--a3:var(--${m.color}3)">
         <span class="when">${exact ? `${DAYS[date.getDay()]}<b>${date.getDate()}</b>${MONTHS[date.getMonth()]}` : `<b>${MONTHS[date.getMonth()]}</b>${date.getFullYear()}`}</span>
         <span class="what"><strong>${esc(t.title)}</strong><span>${esc(m.name)} · ${esc(t.weight)}</span></span>
         ${duePill(t.date, t.when, t.until)}</a>`;
     }).join("")}</div></section>` : ""}
-    ${CAT.semesters.map(s => {
-      const isOpen = s.id === CAT.current || open.includes(s.id);
-      return `<section class="shelf${s.id === CAT.current ? " now" : ""}">
-        <div class="shelf-head"><h2>${esc(s.label)}</h2>${s.id === CAT.current ? `<span class="eyebrow">this semester</span>` : `<button data-shelf="${s.id}" aria-expanded="${isOpen}">${isOpen ? "Hide" : "Show"} ${s.modules.length} modules</button>`}</div>
-        <div class="grid" ${isOpen ? "" : "hidden"}>${s.modules.map(m => moduleCard(m)).join("")}</div>
-      </section>`;
-    }).join("")}
-    ${footer}`;
-  app.querySelectorAll("[data-shelf]").forEach(b => b.onclick = () => {
-    const id = b.dataset.shelf; const set = new Set(store.get("openShelves", [CAT.current]));
-    set.has(id) ? set.delete(id) : set.add(id); store.set("openShelves", [...set]); renderHome();
-  });
+    <section class="stack"><div class="secthead"><h2>${esc(sem.label)}</h2><span class="eyebrow">${sem.modules.length} modules</span></div>
+      <div class="grid">${mods.map(moduleCard).join("")}</div></section>`);
+  app.querySelectorAll("[data-sem]").forEach(b => b.onclick = () => { store.set("sem", b.dataset.sem); renderHome(); });
 }
 function moduleCard(m) {
-  const live = m.pack && (m.tests || []).length;
+  const live = (m.pack && (m.tests || []).length) || m.papers;
   const next = (m.tests || []).filter(t => !t.done && (daysUntil(t.until || t.date) >= 0 || !parseDate(t.date).exact)).sort((a, b) => parseDate(a.date).date - parseDate(b.date).date)[0];
-  return `<a class="mod${live ? "" : " empty"}" href="#${m.slug}">
-    ${m.code ? `<span class="code">${esc(m.code)}</span>` : ""}
-    <h3>${esc(m.name)}</h3>
-    <span class="foot">${live ? `<span class="live">● ${m.tests.length} test${m.tests.length > 1 ? "s" : ""}</span>${next ? ` · ${esc(tLabel(next))}` : ""}` : m.note ? "Assignments only" : "No material yet"}</span>
-  </a>`;
+  const bits = [];
+  if (m.papers) bits.push(`<span class="pill ok">Past papers</span>`);
+  if (m.pack && (m.tests || []).length) bits.push(`<span>${m.tests.length} test${m.tests.length > 1 ? "s" : ""}</span>`);
+  if (next) bits.push(`<span>· ${esc(tLabel(next))}</span>`);
+  if (!bits.length) bits.push(`<span>${m.note ? "Assignments only" : "Ready for material"}</span>`);
+  return `<a class="mod${live ? "" : " empty"}" href="#${m.slug}" style="--a:var(--${m.color});--a3:var(--${m.color}3)">
+    <span class="mtop"><span class="badge">${esc(initials(m.name))}</span>${m.code ? `<span class="code">${esc(m.code)}</span>` : ""}</span>
+    <h3>${esc(m.name)}</h3><span class="foot">${bits.join("")}</span></a>`;
 }
 
 // ---------- module ----------
 function renderModule(m, pack) {
-  document.title = `${m.name} · Tapwell School`;
-  const crumbs = [["Library", "home"], [m.sem.label], [m.name]];
+  document.title = `${m.name} · Tapwell Study`;
+  const head = banner({ title: m.name, crumbs: [["Library", "home"]], chips: [m.code, m.lecturer, m.sem.label].filter(Boolean).map(x => `<span class="chip">${esc(x)}</span>`).join("") });
+  const feature = m.papers ? `<a class="feature" href="#${m.slug}--papers"><div><span class="pill">${esc(m.papersLabel || "Past papers")}</span><h2 style="margin-top:8px">Learn and practise every past exam question</h2><p>Each question type from the past papers, with a step-by-step walkthrough, then the real question to try and mark.</p></div><span class="go">→</span></a>` : "";
   if (!pack) {
-    app.innerHTML = topBar(crumbs) + `
-      <section class="hero"><span class="eyebrow">${esc(m.code || m.sem.label)}</span><h1>${esc(m.name)}</h1></section>
-      <div class="emptystate"><h3>${m.note ? "No exam to study for" : "No material yet"}</h3>
-        <p class="muted">${m.note ? esc(m.note) : "This library fills up as the semester goes. Study packs are added about a week before each test, built from the Moodle slides, tutorial sheets and past papers."}</p></div>${footer}`;
+    page(head, feature || `<div class="emptystate"><h3>${m.note ? "No exam to study for" : "Nothing here yet"}</h3>
+      <p class="muted">${m.note ? esc(m.note) : "Material goes up as the semester runs, built around the real past-paper questions: a walkthrough for each one, then the question to try and mark."}</p></div>`);
     return;
   }
-  app.innerHTML = topBar(crumbs) + `
-    <section class="hero"><span class="eyebrow">${esc([m.code, m.lecturer].filter(Boolean).join(" · "))}</span><h1>${esc(m.name)}</h1>
-      ${(() => { const bits = [[pack.questions.length, "practice questions"], [pack.cards.length, "flashcards"], [pack.written.length, "exam-style questions"], [pack.topics.length, "topics"]].filter(b => b[0]).map(b => `${b[0]} ${b[1]}`); return bits.length ? `<p class="muted">${bits.join(" · ")}</p>` : ""; })()}</section>
-    <section class="stack"><h2>Tests</h2><div class="tests">${pack.tests.map(t => `
-      <a class="test" href="#${m.slug}--${t.id}">
+  const bits = [[pack.questions.length, "practice questions"], [pack.cards.length, "flashcards"], [pack.written.length, "exam-style questions"], [pack.topics.length, "topics"]].filter(b => b[0]).map(b => `${b[0]} ${b[1]}`);
+  page(head, `${feature}
+    <section class="stack"><h2>Tests and assignments</h2><div class="tests">${pack.tests.map(t => `
+      <a class="test${t.done ? " done" : ""}" href="#${m.slug}--${t.id}">
         <div class="row" style="justify-content:space-between"><span class="eyebrow">${esc(tLabel(t))} · ${esc(t.weight)}</span>${duePill(t.date, t.when, t.until)}</div>
-        <h3>${esc(t.title)}</h3><span class="meta">${esc(t.format)}</span></a>`).join("")}</div></section>
+        <h3>${esc(t.title)}</h3><span class="meta">${esc(t.format || "")}</span></a>`).join("")}</div>
+      ${bits.length ? `<p class="muted" style="font-weight:700">${bits.join(" · ")}</p>` : ""}</section>
     ${pack.topics.length ? `<section class="stack"><h2>Notes</h2>${notesHTML(pack)}</section>` : ""}
-    <p class="muted" style="font-size:13px">Sources: ${esc(pack.sources)}</p>${footer}`;
+    <p class="muted" style="font-size:13.5px">Sources: ${esc(pack.sources)}</p>`);
 }
 function notesHTML(pack, only) {
   return pack.topics.filter(t => !only || only === t.id).map((t, i) =>
@@ -140,9 +154,9 @@ function renderTest(m, pack, test) {
   }
   const ctx = { m, pack, test, topicName: id => (pack.topics.find(t => t.id === id) || {}).name || id };
   const modes = test.modes;
-  app.innerHTML = topBar([["Library", "home"], [m.name, m.slug], [test.title]]) + `
-    <section class="hero"><span class="eyebrow">${esc(m.name)}</span><h1>${esc(test.title)}</h1>
-      <div class="chips"><span class="chip">${esc(tLabel(test))}</span><span class="chip">${esc(test.format)}</span><span class="chip"><strong>${esc(test.weight)}</strong> of the module</span></div></section>
+  page(banner({ title: test.title, crumbs: [["Library", "home"], [m.name, m.slug]],
+    chips: `<span class="chip">${esc(tLabel(test))}</span>${test.format ? `<span class="chip">${esc(test.format)}</span>` : ""}<span class="chip"><strong>${esc(test.weight)}</strong> of the module</span>` }), `
+    ${m.papers && test.id === "final" ? `<a class="feature" href="#${m.slug}--papers"><div><span class="pill">Past papers</span><h2 style="margin-top:8px">Practise the real exam questions</h2><p>Every past-paper question with a walkthrough, then try it and mark yourself.</p></div><span class="go">→</span></a>` : ""}
     ${pack.topics.length && test.modes.some(x => x !== "info") ? `<section class="stack"><h2>How to study each topic</h2>
       <div class="plan">${pack.topics.map(t => {
         const usable = t.modes.filter(x => x === "notes" || modes.includes(x) || (x === "drill" && modes.includes("mock")));
@@ -152,7 +166,7 @@ function renderTest(m, pack, test) {
     <section class="stack" id="study">
       <nav class="tabs" role="tablist">${modes.map((x, i) => `<button class="tab" role="tab" id="tab-${x}" data-tab="${x}" aria-selected="${i === 0}">${(x === "sheet" && (pack._all || pack).sheetLabel) || MODE_LABEL[x]}</button>`).join("")}</nav>
       <div id="panel"></div>
-    </section>${footer}`;
+    </section>`);
   const open = (mode, topic) => {
     if (mode === "drill" && !modes.includes("drill")) mode = "mock";
     app.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === mode));
@@ -701,4 +715,4 @@ function modeNotes(panel, ctx, topic) {
 
 // ---------- boot ----------
 fetch("data/modules.json").then(r => r.json()).then(c => { CAT = c; route(); })
-  .catch(() => { app.innerHTML = topBar() + `<div class="emptystate"><h3>Couldn't load the library</h3><p class="muted">Check your connection and reload the page.</p></div>`; });
+  .catch(() => { page(banner({ title: "Couldn't load the library" }), `<div class="emptystate"><h3>Check your connection</h3><p class="muted">Then reload the page.</p></div>`); });

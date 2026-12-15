@@ -1,6 +1,6 @@
 {
  "programme": "US845 · Accounting & Finance · TUS Moylish",
- "current": "y1s1",
+ "current": "y1s2",
  "semesters": [
   {
    "id": "y1s1",
@@ -27,7 +27,8 @@
        "weight": "30%",
        "done": true
       }
-     ]
+     ],
+     "papers": true
     },
     {
      "slug": "acct06080",
@@ -81,7 +82,8 @@
        "when": "Wed 9 Dec · 14:00–16:00",
        "weight": "70%"
       }
-     ]
+     ],
+     "papers": true
     },
     {
      "slug": "cost-accounting-core",
@@ -97,7 +99,8 @@
        "when": "Fri 11 Dec · 9:30–11:30",
        "weight": "70%"
       }
-     ]
+     ],
+     "papers": true
     },
     {
      "slug": "financial-accounting-principles",
