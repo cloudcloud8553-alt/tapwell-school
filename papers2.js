@@ -10,7 +10,7 @@ const ex = (name, build) => ({ name, build });
 function hist(classes, f, label) {
   const max = Math.max(...f), W = 260 / classes.length, top = Math.ceil(max / 10) * 10;
   return svg(`<path class="ax" d="M50 15V210H320"/>` + [0, top / 2, top].map(v => `<text class="lb2" x="44" y="${214 - v / top * 190}" text-anchor="end">${v}</text><path d="M50 ${210 - v / top * 190}H320" stroke="var(--line)"/>`).join("") +
-    f.map((v, i) => `<rect x="${55 + i * W}" y="${210 - v / top * 190}" width="${W}" height="${v / top * 190}" fill="var(--a)" stroke="#fff" stroke-width="2"/><text class="lb" x="${55 + i * W + W / 2}" y="${204 - v / top * 190}" text-anchor="middle">${v}</text><text class="lb2" x="${55 + i * W}" y="228" text-anchor="middle">${classes[i][0]}</text>`).join("") +
+    f.map((v, i) => `<rect x="${55 + i * W}" y="${210 - v / top * 190}" width="${W}" height="${v / top * 190}" fill="var(--a)" stroke="var(--card)" stroke-width="2"/><text class="lb" x="${55 + i * W + W / 2}" y="${204 - v / top * 190}" text-anchor="middle">${v}</text><text class="lb2" x="${55 + i * W}" y="228" text-anchor="middle">${classes[i][0]}</text>`).join("") +
     `<text class="lb2" x="${55 + classes.length * W}" y="228" text-anchor="middle">${classes[classes.length - 1][1]}</text><text class="lb2" x="4" y="12">Frequency</text><text class="lb2" x="200" y="246" text-anchor="middle">${label}</text>`, "Histogram", 252);
 }
 FIG.hist23 = () => hist([[0, 3], [3, 6], [6, 9], [9, 12], [12, 15]], [5, 11, 15, 27, 33], "Hours watched (no gaps between bars)");

@@ -12,6 +12,7 @@ const num = v => parseFloat(String(v).replace(/[€,%\s]/g, "").replace("−", "
 const fmtT = s => { const n = Math.abs(s), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, x = n % 60; return (s < 0 ? "+" : "") + (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
 const KIND = { def: ["Definition", "Learn the words"], steps: ["Step by step", "A process in order"], calc: ["Calculation", "Do it yourself"], points: ["Points answer", "Name, explain, example"] };
 const col = c => [`var(--${c})`, `var(--${c}2)`, `var(--${c}3)`];
+const ink = c => c === "sun" ? "var(--sunink)" : "var(--onc)";
 const DATA = {};
 let timer = null; const stopT = () => { if (timer) { clearInterval(timer); timer = null; } };
 function countdown(el, secs) { stopT(); let left = secs; const tk = () => { el.textContent = fmtT(left); el.classList.toggle("over", left < 0); left--; }; tk(); timer = setInterval(tk, 1000); }
@@ -272,7 +273,7 @@ function learnHTML(p) {
   if (L.fig && !L.text && !L.list) h += `<div class="box" style="margin-bottom:16px">${fig(L.fig, L.figcap)}</div>`;
   if (L.figs) h += `<div class="two" style="margin-bottom:16px">${L.figs.map(([f, c]) => `<div class="box">${fig(f, c)}</div>`).join("")}</div>`;
   if (L.letters) h += `<div class="pgrid">${L.letters.map(([b, t, d, x]) => `<div class="pt3"><div class="big">${b}</div><h3>${t}</h3><p>${d}</p>${x ? `<div class="ex"><b>Example:</b> ${x}</div>` : ""}</div>`).join("")}</div>`;
-  if (L.cols) h += `<div class="two">${L.cols.map(([t, c, items]) => `<div><div class="colh"><span class="tag" style="background:var(--${c});color:#fff">${t}</span></div><div class="steps">${items.map(([n, d, x]) => `<div class="pt3" style="border-left:6px solid var(--${c})"><h3>${n}</h3><p>${d}</p>${x ? `<div class="ex">${x}</div>` : ""}</div>`).join("")}</div></div>`).join("")}</div>`;
+  if (L.cols) h += `<div class="two">${L.cols.map(([t, c, items]) => `<div><div class="colh"><span class="tag" style="background:var(--${c}btn);color:${ink(c)}">${t}</span></div><div class="steps">${items.map(([n, d, x]) => `<div class="pt3" style="border-left:6px solid var(--${c})"><h3>${n}</h3><p>${d}</p>${x ? `<div class="ex">${x}</div>` : ""}</div>`).join("")}</div></div>`).join("")}</div>`;
   if (L.calc) h += `<div id="calc"></div>`;
   if (L.hook) h += `<div class="hook">${L.hook}</div>`;
   return h;
@@ -295,8 +296,7 @@ const save = (slug, S) => { try { localStorage.setItem("pp." + slug, JSON.string
 /* ================= views ================= */
 async function render(o) {
   const { mod, sub, banner, page, onCleanup } = o; stopT(); onCleanup(stopT);
-  if (!DATA[mod.slug]) { try { const r = await fetch(`data/${mod.slug}.papers.json`); DATA[mod.slug] = r.ok ? await r.json() : null; } catch (e) { DATA[mod.slug] = null; } }
-  const D = DATA[mod.slug];
+  const D = await getData(mod.slug);
   const base = `${mod.slug}--papers`;
   if (!D) { page(banner({ title: "Past papers", crumbs: [["Library", "home"], [mod.name, mod.slug]] }), `<div class="emptystate"><h3>Couldn't load the past papers</h3><p class="muted">Check your connection and try again.</p></div>`); return; }
   const S = load(mod.slug), yrsOf = p => D.papers.filter(x => p.y[x.id]), bestOf = id => { const a = S.parts[id]; return a && a.length ? Math.max(...a.map(r => r.s / r.m)) : null; };
@@ -304,7 +304,7 @@ async function render(o) {
   const latest = D.papers[D.papers.length - 1];
   const repPct = (() => { let all = 0, rep = 0; D.parts.forEach(p => { const v = p.y[latest.id]; if (!v) return; all += v.m; if (yrsOf(p).length >= Math.min(3, D.papers.length) && D.papers.length > 1) rep += v.m; }); return all ? Math.round(rep / all * 100) : 0; })();
   const [view, ...rest] = (sub || "").split("-"); const arg = rest.join("-");
-  const nav = cur => `<nav class="ppnav">${[["", "All questions"], ["paper", "Sit a full paper"], ["scores", "My scores"]].map(([k, l]) => `<button data-go="${base}${k ? "--" + k : ""}" aria-current="${cur === k ? "page" : "false"}">${l}</button>`).join("")}</nav>`;
+  const nav = cur => `<nav class="ppnav">${[["", "All questions"], ["paper", "Sit a full paper"], ["scores", "My scores"]].map(([k, l]) => `<button data-go="${base}${k ? "--" + k : ""}" aria-current="${cur === k ? "page" : "false"}">${l}</button>`).join("")}<button class="rnd" data-rnd="${mod.slug}">Random question</button></nav>`;
   const head = (title, chipsExtra, slim) => slim ? banner({ title, crumbs: [["Library", "home"], [mod.name, mod.slug]] }) : banner({ title, crumbs: [["Library", "home"], [mod.name, mod.slug]], chips: `<span class="chip">${esc(D.format)}</span><span class="chip"><strong>${D.papers.length}</strong> papers mapped</span>${D.papers.length > 1 ? `<span class="chip"><strong>${repPct}%</strong> of the ${esc(latest.label)} paper came up before</span>` : ""}${chipsExtra || ""}` });
   const wire = () => { o.app.querySelectorAll("[data-go]").forEach(b => b.onclick = e => { e.preventDefault(); location.hash = b.dataset.go; }); };
   const chipYear = (p, x) => `${x.label} · Q${p.y[x.id].q}(${p.y[x.id].l}) · ${p.y[x.id].m} marks`;
@@ -319,8 +319,8 @@ async function render(o) {
     document.title = `Past papers · ${mod.name}`;
     page(head(`${mod.name}: past papers`), `<div class="pp">${nav("")}${D.intro ? `<p class="muted" style="margin:-8px 0 22px;font-weight:600;max-width:70ch">${D.intro}</p>` : ""}
       ${D.areas.map(a => { const c = col(a.color), ps = D.parts.filter(p => p.a === a.id); if (!ps.length) return "";
-        return `<section class="area"><div class="ahead"><span class="adot" style="background:${c[0]}">${esc(a.letter)}</span><div><h2>${esc(a.name)}</h2><span>${ps.length} question type${ps.length > 1 ? "s" : ""}</span></div></div><div class="cards">${ps.map(p => { const n = yrsOf(p).length, b = bestOf(p.id);
-          return `<button class="pc" data-go="${base}--q-${p.id}"><span class="kind" style="background:${c[1]};color:${c[2]}">${KIND[p.k][0]}</span><h3>${esc(p.n)}</h3><div class="yrs">${D.papers.map(x => `<span class="yb ${p.y[x.id] ? "on" : ""}" ${p.y[x.id] ? `style="background:${c[0]}"` : ""}>${esc(x.short || x.label.slice(2))}${p.y[x.id] ? ` · ${p.y[x.id].m}m` : ""}</span>`).join("")}</div>
+        return `<section class="area"><div class="ahead"><span class="adot" style="background:var(--${a.color}btn);color:${ink(a.color)}">${esc(a.letter)}</span><div><h2>${esc(a.name)}</h2><span>${ps.length} question type${ps.length > 1 ? "s" : ""}</span></div></div><div class="cards">${ps.map(p => { const n = yrsOf(p).length, b = bestOf(p.id);
+          return `<button class="pc" data-go="${base}--q-${p.id}"><span class="kind" style="background:${c[1]};color:${c[2]}">${KIND[p.k][0]}</span><h3>${esc(p.n)}</h3><div class="yrs">${D.papers.map(x => `<span class="yb ${p.y[x.id] ? "on" : ""}" ${p.y[x.id] ? `style="background:var(--${a.color}btn);color:${ink(a.color)}"` : ""}>${esc(x.short || x.label.slice(2))}${p.y[x.id] ? ` · ${p.y[x.id].m}m` : ""}</span>`).join("")}</div>
             <div class="pcfoot"><span class="${n === D.papers.length && n > 1 ? "hot" : ""}">${n === D.papers.length && n > 1 ? "Every paper" : n + " of " + D.papers.length + " papers"}</span>${b == null ? "<span>Not tried</span>" : `<span class="star">${Math.round(b * 100)}%</span>`}</div></button>`; }).join("")}</div></section>`; }).join("")}</div>`);
     wire();
   }
@@ -329,8 +329,9 @@ async function render(o) {
     const a = AREA[p.a], c = a.color; o.setAccent(c);
     const ys = yrsOf(p); let yr = ys[ys.length - 1].id;
     document.title = `${p.n} · ${mod.name}`;
+    try { localStorage.setItem("ts.last", JSON.stringify({ slug: mod.slug, id: p.id, n: p.n, at: Date.now() })); } catch (e) {}
     page(head(p.n, "", true), `<div class="pp"><button class="ppback" data-go="${base}">← All questions</button>
-      <div class="phead"><span class="kind" style="background:#fff;color:var(--a3)">${KIND[p.k][0]} · ${KIND[p.k][1]}</span><div class="pmeta">${ys.map(x => `<span class="pchip">${esc(chipYear(p, x))}</span>`).join("")}${ys.length === D.papers.length && ys.length > 1 ? '<span class="pchip" style="background:var(--no);color:#fff">Every paper</span>' : ""}</div></div>
+      <div class="phead"><span class="kind" style="background:var(--card);color:var(--a3)">${KIND[p.k][0]} · ${KIND[p.k][1]}</span><div class="pmeta">${ys.map(x => `<span class="pchip">${esc(chipYear(p, x))}</span>`).join("")}${ys.length === D.papers.length && ys.length > 1 ? '<span class="pchip" style="background:var(--no3);color:var(--onc)">Every paper</span>' : ""}</div></div>
       <div class="sec"><span class="secn">1</span><h2>Learn it</h2></div>${learnHTML(p)}
       <div class="sec"><span class="secn">2</span><h2>Try it</h2></div>
       <div class="yrtabs" id="yrt">${ys.map(x => `<button class="yrt" data-y="${x.id}" aria-pressed="${x.id === yr}">${esc(x.label)} paper</button>`).join("")}</div><div id="try"></div></div>`);
@@ -400,6 +401,24 @@ async function render(o) {
     wire(); o.app.querySelector("#clr").onclick = () => { if (o.app.querySelector("#clr").dataset.sure) { localStorage.removeItem("pp." + mod.slug); scoresView(); } else { o.app.querySelector("#clr").dataset.sure = 1; o.app.querySelector("#clr").textContent = "Tap again to clear"; } };
   }
 }
-window.Papers = { render };
+async function getData(slug) {
+  if (!(slug in DATA) || !DATA[slug]) { try { const r = await fetch(`data/${slug}.papers.json`); DATA[slug] = r.ok ? await r.json() : null; } catch (e) { DATA[slug] = null; } }
+  return DATA[slug];
+}
+// progress for the home and module pages
+async function progress(slug) {
+  const D = await getData(slug); if (!D) return null; const S = load(slug);
+  const best = D.parts.map(p => { const a = S.parts[p.id]; return a && a.length ? Math.max(...a.map(r => r.s / r.m)) : null; }).filter(b => b != null);
+  return { tried: best.length, total: D.parts.length, avg: best.length ? best.reduce((x, y) => x + y, 0) / best.length : null, papers: S.papers.length };
+}
+// random question: untried first (weighted to ones that come up most), then the weakest
+async function pick(slug) {
+  const D = await getData(slug); if (!D) return null; const S = load(slug);
+  const w = D.parts.map(p => { const a = S.parts[p.id], n = Object.keys(p.y).length; if (!a || !a.length) return 3 + n; const b = Math.max(...a.map(r => r.s / r.m)); return 0.2 + 2.5 * (1 - b); });
+  let t = Math.random() * w.reduce((x, y) => x + y, 0);
+  for (let i = 0; i < w.length; i++) { t -= w[i]; if (t <= 0) return D.parts[i].id; }
+  return D.parts[D.parts.length - 1].id;
+}
+window.Papers = { render, progress, pick, getData };
 window.PapersLib = { FIG, CALC, STEPPERS, svg, runSteps, calcShell, tiles, esc, R, r2, f2, eu, ARROW };
 })();

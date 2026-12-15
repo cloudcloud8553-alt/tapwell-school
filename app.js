@@ -42,15 +42,41 @@ const allModules = () => CAT.semesters.flatMap(s => s.modules.map((m, i) => ({ .
 const PALETTE = ["violet", "coral", "mint", "sky", "pink", "sun"];
 function setAccent(c) {
   const r = document.documentElement.style;
-  r.setProperty("--a", `var(--${c})`); r.setProperty("--a2", `var(--${c}2)`); r.setProperty("--a3", `var(--${c}3)`);
-  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue(`--${c}`).trim() || "#7b5cff";
+  r.setProperty("--a", `var(--${c})`); r.setProperty("--a2", `var(--${c}2)`); r.setProperty("--a3", `var(--${c}3)`); r.setProperty("--ab", `var(--${c}b)`); r.setProperty("--abtn", `var(--${c}btn)`); r.setProperty("--aink", c === "sun" ? "var(--sunink)" : "var(--onc)");
+  curAccent = c; paintBar();
 }
+// ---------- light / dark ----------
+let curAccent = "violet";
+const darkMQ = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+const THEMES = { auto: ["Auto", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>'],
+  light: ["Light", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>'],
+  dark: ["Dark", '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>'] };
+const themePref = () => { const t = store.get("theme", "auto"); return THEMES[t] ? t : "auto"; };
+function paintBar() { const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue(`--${curAccent}b`).trim() || "#7b5cff"; }
+function applyTheme() {
+  const t = themePref(), dark = t === "dark" || (t === "auto" && darkMQ && darkMQ.matches), r = document.documentElement;
+  r.dataset.theme = dark ? "dark" : "light"; r.dataset.pref = t; paintBar();
+  document.querySelectorAll(".themeb").forEach(b => { b.innerHTML = THEMES[t][1] + `<span>${THEMES[t][0]}</span>`; b.setAttribute("aria-label", `Theme: ${THEMES[t][0]}. Tap to change.`); });
+}
+const themeBtn = () => { const t = themePref(); return `<button class="themeb" type="button" aria-label="Theme: ${THEMES[t][0]}. Tap to change." title="Light, dark or match your device">${THEMES[t][1]}<span>${THEMES[t][0]}</span></button>`; };
+document.addEventListener("click", e => { const b = e.target.closest(".themeb"); if (!b) return; const order = ["auto", "light", "dark"]; store.set("theme", order[(order.indexOf(themePref()) + 1) % 3]); applyTheme(); });
+document.addEventListener("click", async e => { const b = e.target.closest("[data-rnd]"); if (!b || !window.Papers) return; e.preventDefault();
+  const slug = b.dataset.rnd, cur = location.hash; let id = await window.Papers.pick(slug); if (cur.endsWith("--q-" + id)) id = await window.Papers.pick(slug);
+  if (id) location.hash = `${slug}--papers--q-${id}`; });
+// fill progress bars after a page renders
+function fillProgress(root) {
+  if (!window.Papers) return;
+  root.querySelectorAll("[data-prog]").forEach(async el => { const P = await window.Papers.progress(el.dataset.prog); if (!P || !el.isConnected) return;
+    const pct = Math.round(P.tried / P.total * 100);
+    el.innerHTML = `<span class="mbar" role="img" aria-label="${P.tried} of ${P.total} question types tried"><i style="width:${Math.max(pct, P.tried ? 4 : 0)}%"></i></span><span class="mprog">${P.tried ? `${P.tried}/${P.total} tried${P.avg != null ? ` · avg ${Math.round(P.avg * 100)}%` : ""}` : `${P.total} question types`}</span>`; });
+}
+if (darkMQ) (darkMQ.addEventListener ? darkMQ.addEventListener("change", applyTheme) : darkMQ.addListener(applyTheme));
 const initials = name => name.replace(/[–-].*$/, "").split(/\s+/).filter(w => /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join("") || name[0];
 // banner: the coloured header on every page
 function banner({ title, sub, crumbs, chips, extra }) {
   return `<header class="banner"><span class="blob" style="width:240px;height:240px;right:-70px;top:-90px"></span><span class="blob" style="width:110px;height:110px;right:200px;top:30px;opacity:.1"></span>
     <div class="wrap">
-      <div class="topline"><a class="brand" href="#home"><i>t</i>tapwell study</a>${crumbs ? `<nav class="crumbs">${crumbs.map(c => c[1] ? `<a href="#${c[1]}">${esc(c[0])}</a>` : "").join("")}</nav>` : ""}</div>
+      <div class="topline"><div class="tl-left"><a class="brand" href="#home"><i>t</i>tapwell study</a>${themeBtn()}</div>${crumbs ? `<nav class="crumbs">${crumbs.map(c => c[1] ? `<a href="#${c[1]}">${esc(c[0])}</a>` : "").join("")}</nav>` : ""}</div>
       <h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}
       ${chips ? `<div class="chips">${chips}</div>` : ""}${extra || ""}
     </div></header>`;
@@ -88,20 +114,23 @@ function renderHome() {
     .filter(x => !x.t.done && (daysUntil(x.t.until || x.t.date) >= 0 || !parseDate(x.t.date).exact))
     .sort((a, b) => parseDate(a.t.date).date - parseDate(b.t.date).date).slice(0, 5);
   const mods = allModules().filter(m => m.sem.id === sem.id);
+  const last = store.get("last", null), lastMod = last && allModules().find(m => m.slug === last.slug && m.papers);
   page(banner({
     title: "Your study library", sub: esc(CAT.programme),
     extra: `<div class="sems" role="group" aria-label="Semester">${CAT.semesters.map(s => `<button class="sem" data-sem="${s.id}" aria-pressed="${s.id === sem.id}">${esc(s.label.replace("Year ", "Y").replace(" · Semester ", " · S"))}${s.id === CAT.current ? "<small>now</small>" : ""}</button>`).join("")}</div>`
   }), `
     ${upcoming.length ? `<section class="stack"><h2>Up next</h2><div class="upnext">${upcoming.map(({ m, t }) => {
       const { date, exact } = parseDate(t.date);
-      return `<a class="un" href="#${m.slug}--${t.id}" style="--a:var(--${m.color});--a2:var(--${m.color}2);--a3:var(--${m.color}3)">
+      return `<a class="un" href="#${m.slug}--${t.id}" style="--a:var(--${m.color});--a2:var(--${m.color}2);--a3:var(--${m.color}3);--abtn:var(--${m.color}btn);--aink:${m.color === "sun" ? "var(--sunink)" : "var(--onc)"}">
         <span class="when">${exact ? `${DAYS[date.getDay()]}<b>${date.getDate()}</b>${MONTHS[date.getMonth()]}` : `<b>${MONTHS[date.getMonth()]}</b>${date.getFullYear()}`}</span>
         <span class="what"><strong>${esc(t.title)}</strong><span>${esc(m.name)} · ${esc(t.weight)}</span></span>
         ${duePill(t.date, t.when, t.until)}</a>`;
     }).join("")}</div></section>` : ""}
+    ${lastMod ? `<a class="resume" href="#${lastMod.slug}--papers--q-${esc(last.id)}" style="--a:var(--${lastMod.color});--a2:var(--${lastMod.color}2);--a3:var(--${lastMod.color}3);--abtn:var(--${lastMod.color}btn);--aink:${lastMod.color === "sun" ? "var(--sunink)" : "var(--onc)"}"><span class="badge">${esc(initials(lastMod.name))}</span><span class="what"><span class="eyebrow">Pick up where you left off</span><strong>${esc(last.n)}</strong><span>${esc(lastMod.name)}</span></span><span class="go">→</span></a>` : ""}
     <section class="stack"><div class="secthead"><h2>${esc(sem.label)}</h2><span class="eyebrow">${sem.modules.length} modules</span></div>
       <div class="grid">${mods.map(moduleCard).join("")}</div></section>`);
   app.querySelectorAll("[data-sem]").forEach(b => b.onclick = () => { store.set("sem", b.dataset.sem); renderHome(); });
+  fillProgress(app);
 }
 function moduleCard(m) {
   const live = (m.pack && (m.tests || []).length) || m.papers;
@@ -111,20 +140,21 @@ function moduleCard(m) {
   if (m.pack && (m.tests || []).length) bits.push(`<span>${m.tests.length} test${m.tests.length > 1 ? "s" : ""}</span>`);
   if (next) bits.push(`<span>· ${esc(tLabel(next))}</span>`);
   if (!bits.length) bits.push(`<span>${m.note ? "Assignments only" : "Ready for material"}</span>`);
-  return `<a class="mod${live ? "" : " empty"}" href="#${m.slug}" style="--a:var(--${m.color});--a3:var(--${m.color}3)">
+  return `<a class="mod${live ? "" : " empty"}" href="#${m.slug}" style="--a:var(--${m.color});--a3:var(--${m.color}3);--abtn:var(--${m.color}btn);--aink:${m.color === "sun" ? "var(--sunink)" : "var(--onc)"}">
     <span class="mtop"><span class="badge">${esc(initials(m.name))}</span>${m.code ? `<span class="code">${esc(m.code)}</span>` : ""}</span>
-    <h3>${esc(m.name)}</h3><span class="foot">${bits.join("")}</span></a>`;
+    <h3>${esc(m.name)}</h3><span class="foot">${bits.join("")}</span>${m.papers ? `<span class="mprogw" data-prog="${m.slug}"></span>` : ""}</a>`;
 }
 
 // ---------- module ----------
 function renderModule(m, pack) {
   document.title = `${m.name} · Tapwell Study`;
   const head = banner({ title: m.name, crumbs: [["Library", "home"]], chips: [m.code, m.lecturer, m.sem.label].filter(Boolean).map(x => `<span class="chip">${esc(x)}</span>`).join("") });
-  const feature = m.papers ? `<a class="feature" href="#${m.slug}--papers"><div><span class="pill">${esc(m.papersLabel || "Past papers")}</span><h2 style="margin-top:8px">Learn and practise every past exam question</h2><p>Each question type from the past papers, with a step-by-step walkthrough, then the real question to try and mark.</p></div><span class="go">→</span></a>` : "";
+  const feature = m.papers ? `<a class="feature" href="#${m.slug}--papers"><div><span class="pill">${esc(m.papersLabel || "Past papers")}</span><h2 style="margin-top:8px">Learn and practise every past exam question</h2><p>Each question type from the past papers, with a step-by-step walkthrough, then the real question to try and mark.</p></div><span class="go">→</span></a>
+    <div class="quick"><div class="mprogw big" data-prog="${m.slug}"></div><div class="row"><button class="btn" data-rnd="${m.slug}">Random question</button><a class="btn plain" href="#${m.slug}--papers--paper">Sit a full paper</a><a class="btn plain" href="#${m.slug}--papers--scores">My scores</a></div></div>` : "";
   if (!pack) {
     page(head, feature || `<div class="emptystate"><h3>${m.note ? "No exam to study for" : "Nothing here yet"}</h3>
       <p class="muted">${m.note ? esc(m.note) : "Material goes up as the semester runs, built around the real past-paper questions: a walkthrough for each one, then the question to try and mark."}</p></div>`);
-    return;
+    fillProgress(app); return;
   }
   const bits = [[pack.questions.length, "practice questions"], [pack.cards.length, "flashcards"], [pack.written.length, "exam-style questions"], [pack.topics.length, "topics"]].filter(b => b[0]).map(b => `${b[0]} ${b[1]}`);
   page(head, `${feature}
@@ -135,6 +165,7 @@ function renderModule(m, pack) {
       ${bits.length ? `<p class="muted" style="font-weight:700">${bits.join(" · ")}</p>` : ""}</section>
     ${pack.topics.length ? `<section class="stack"><h2>Notes</h2>${notesHTML(pack)}</section>` : ""}
     <p class="muted" style="font-size:13.5px">Sources: ${esc(pack.sources)}</p>`);
+  fillProgress(app);
 }
 function notesHTML(pack, only) {
   return pack.topics.filter(t => !only || only === t.id).map((t, i) =>

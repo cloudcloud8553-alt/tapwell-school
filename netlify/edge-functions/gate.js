@@ -36,7 +36,9 @@ input{font:800 17px Nunito,sans-serif;padding:13px 14px;border-radius:14px;borde
 input:focus{outline:3px solid var(--v);outline-offset:1px}
 button{font:800 17px Nunito,sans-serif;padding:13px;border-radius:14px;border:2px solid var(--v3);background:var(--v);color:#fff;cursor:pointer;min-height:52px;box-shadow:0 4px 0 var(--v3)}
 button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--v3)}
-</style></head><body>
+@media (prefers-color-scheme:dark){html:not([data-theme=light]){color-scheme:dark;--bg:#5a41d0;--ink:#efecfb;--mut:#a8a3c4;--line:#353049;--v3:#c9bbff}html:not([data-theme=light]) form,html:not([data-theme=light]) input{background:#1f1c2d}html:not([data-theme=light]) button{border-color:#4a33b8;box-shadow:0 4px 0 #4a33b8}}
+html[data-theme=dark]{color-scheme:dark;--bg:#5a41d0;--ink:#efecfb;--mut:#a8a3c4;--line:#353049;--v3:#c9bbff}html[data-theme=dark] form,html[data-theme=dark] input{background:#1f1c2d}html[data-theme=dark] button{border-color:#4a33b8;box-shadow:0 4px 0 #4a33b8}
+</style><script>try{var t=JSON.parse(localStorage.getItem("ts.theme"));if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script></head><body>
 <form method="post" action="/login">
 <div class="logo"><i>t</i>tapwell study</div>
 <h1>Welcome back</h1>

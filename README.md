@@ -50,3 +50,9 @@ The site is installable on iPhone: Share → Add to Home Screen (manifest + icon
 - Financial Accounting Fundamentals (ACCT 06049): Summer 2023/24, 2024/25 (Q1 compulsory via `required:[1]`)
 - Intro to Macroeconomics (ECON 06030, Richard Boylan): Summer 2023/24, 2024/25
 - Summer 2025/26 papers not yet available. Entrepreneurship and IT & Data Analysis have no exam papers.
+
+### Themes and extras (Dec 2026)
+- Light / Dark / Auto switch in every header (stored as `ts.theme`; Auto follows the device). Palette in `index.html` under `html[data-theme="dark"]`; the login page follows the same choice.
+- Accent helpers: `--ab` (banner shade), `--abtn` (button shade), `--aink` (text on accent; dark on yellow and in dark mode).
+- Home: "Pick up where you left off" (`ts.last`) and per-module progress bars from `pp.<slug>`.
+- Module pages and the papers nav have "Random question" (untried first, then weakest), via `Papers.pick`.
