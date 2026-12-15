@@ -32,11 +32,21 @@ Set `SITE_PASSWORD` under Netlify → Site configuration → Environment variabl
 
 `/trading/` is a separate library of finance simulators. The password `TRADING` (any case) opens only `/trading/`; the class password opens everything, and the study home has a small "Trading" link at the bottom left. To change it, set `TRADING_PASSWORD` in Netlify's environment variables.
 
-The trading floor (Dec 2026 revamp) is an arcade of seven games plus the compound simulator. Shared look and helpers live in `trading/arcade.css` and `trading/arcade.js` (sound effects, mute, best scores in localStorage under `arc.`, toasts, confetti). Each game is `trading/<slug>/index.html` + `game.css` + `game.js`:
+The trading floor is led by **Tapwell Exchange** (`trading/exchange/`), the live class game, with five practice games underneath. Shared look and helpers live in `trading/arcade.css` and `trading/arcade.js` (sound effects, mute, best scores in localStorage under `arc.`, toasts, confetti).
 
-- `leverage` Leverage Roulette: live chart, 1–100x, liquidation, fees, "right but early".
+### Tapwell Exchange (live, shared)
+
+- **Server:** `netlify/functions/exchange.mjs` at `/trading/api/*` (behind the site gate), with `netlify/functions/lib/engine.mjs`. Data lives in Netlify Blobs, store `exchange`: `u/<key>` players, `t/<token>` logins, `mk/*` hourly market candles, `lb/<season>` leaderboard snapshots, `hof` hall of fame, `meta/secret` (random seed + PIN pepper, created on first use; never exposed).
+- **Market:** 4 joke symbols (SPUD, CHIP, PINT, RAIN), one price every 10 s, the same for everyone. Prices and news come from hashing the secret seed, so the page can't predict them. Mean-reverting to a level that drifts daily. Leverage 1–25x, fee 0.1% of size each way, liquidated at 90% loss of stake (checked lazily from candles).
+- **Races:** one every 5 minutes, betting closes 15 s before the off, €10–€1,000 a bet, €2,000 a race. The bookie prices with an 18% margin and some error (`BOOK_ERR`), so careful form readers roughly break even and random bets lose ~13%.
+- **Accounts:** name + 4-digit PIN (salted SHA-256 with the pepper), 8 wrong PINs locks for 10 minutes. Writes use ETag conditional saves, so simultaneous requests can't double-spend.
+- **Seasons:** Autumn (1 Sep to 15 Jan) and Spring (16 Jan to 31 Aug). Players reset to €10,000 on their first visit of a new season; the last leaderboard snapshot becomes the hall of fame.
+- **Requests:** the page polls `state` every 10 s only while visible, and pauses after 4 idle minutes. Netlify's free plan pauses the whole site when credits run out, so keep an eye on usage in the Netlify dashboard.
+- **Local testing:** `@netlify/blobs` is the only dependency (`npm install`). The function exports `useStore(store)` so a test harness can swap in its own store with `get/set/del/keys`.
+
+### Practice games (no money)
+
 - `market-maker` Market Maker: quote bid/ask on dice, cards and Limerick rain; bots with personalities.
-- `bookie` The Bookie: set odds on a Galway race card; punters and a sharp syndicate; overround lessons.
 - `cook-the-books` Cook the Books: CFO tricks that borrow from next year; each explains the real accounting rule.
 - `real-or-random` Real or Random?: real price windows vs random walks. Data in `real-or-random/data.json` (S&P 500 Shiller monthly, Brent, gold, VIX, GME/AMC 2021, AAPL, TSLA, dot-com tech) from public GitHub datasets.
 - `fermi-fight` Fermi Fight: estimation with ranges, 1–4 players. Answers checked against CSO, DIGI, daa and other sources in Dec 2026; update stale ones (e.g. Dublin Airport passengers) yearly.

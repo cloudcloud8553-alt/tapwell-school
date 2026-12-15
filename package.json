@@ -1,0 +1,8 @@
+{
+  "name": "tapwell-school",
+  "private": true,
+  "description": "study.tapwell.ie static site plus the Tapwell Exchange function",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.13"
+  }
+}

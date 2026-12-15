@@ -121,3 +121,16 @@ p{margin:0}
 footer.fine{margin:36px 0 0;font-size:13px;color:var(--dim);text-align:center}
 @media (max-width:420px){.cabs,.shelf{grid-template-columns:minmax(0,1fr)}.panel{padding:14px;border-radius:18px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* the live game, featured at the top of the lobby */
+.live{position:relative;display:grid;gap:10px;margin-top:18px;padding:22px;border-radius:24px;text-decoration:none;color:var(--ink);overflow:hidden;
+  background:radial-gradient(500px 220px at 100% 0,rgba(255,200,61,.22),transparent 70%),linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid rgba(255,200,61,.55);box-shadow:0 0 40px rgba(255,200,61,.12)}
+.live .dot{font:800 12px var(--mono);letter-spacing:2px;color:var(--down);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.35}}
+.live h2{font:400 clamp(30px,8vw,48px)/1 var(--display);color:var(--amber);letter-spacing:.5px}
+.live p{color:var(--mut);max-width:60ch}
+.live .lead3{display:grid;gap:4px;max-width:420px;font-size:15px}
+.live .lead3 div{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.25)}
+.live .lead3 b{font-family:var(--mono);color:var(--amber)}
+.live .btn{justify-self:start;margin-top:4px}
+@media (hover:hover){.live:hover{border-color:var(--amber)}}

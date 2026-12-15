@@ -1,0 +1,286 @@
+// Tapwell Exchange API: accounts, the shared live market, races and the class leaderboard.
+// Lives at /trading/api/*, behind the site's password gate. Data is kept in Netlify Blobs (store "exchange").
+// The market and race results come from a secret seed in the store, so the page can't predict them.
+import { getStore } from "@netlify/blobs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import * as E from "./lib/engine.mjs";
+
+export const config = { path: "/trading/api/*" };
+
+/* ---------- storage ---------- */
+let STORE = null;
+export const useStore = s => { STORE = s; }; // the local test harness swaps in its own store
+const wrap = s => ({
+  async get(k) { const r = await s.getWithMetadata(k, { type: "json" }); return r ? { data: r.data, etag: r.etag } : null; },
+  async set(k, v, o = {}) { return s.setJSON(k, v, o); },
+  async del(k) { return s.delete(k); },
+  async keys(prefix) { const { blobs } = await s.list({ prefix }); return blobs.map(b => b.key); },
+});
+const S = () => STORE || (STORE = wrap(getStore({ name: "exchange", consistency: "strong" })));
+
+let SECRET = null;
+async function secret() {
+  if (SECRET) return SECRET;
+  let m = await S().get("meta/secret");
+  if (!m) {
+    const b = randomBytes(16);
+    await S().set("meta/secret", { seed: [0, 4, 8, 12].map(i => b.readUInt32LE(i)), pepper: randomBytes(16).toString("hex"), created: Date.now() }, { onlyIfNew: true });
+    m = await S().get("meta/secret");
+  }
+  return (SECRET = m.data);
+}
+
+/* ---------- market ---------- */
+const HC = new Map(); // hour -> { c: candles per symbol, xs: log-prices at the start, x: at the end }
+const TK = new Map(); // hour -> price arrays per symbol
+let PTR = null; // last complete hour stored
+const dayOf = h => Math.floor(h / 24);
+async function loadDay(d) {
+  const r = await S().get(`mk/d${d}`);
+  if (r) for (const [h, v] of Object.entries(r.data)) HC.set(+h, v);
+}
+async function ensureMarket(now) {
+  const { seed } = await secret(), hNow = Math.floor(E.tickAt(now) / E.TPH);
+  if (!PTR || PTR.h < hNow - 1) PTR = (await S().get("mk/ptr"))?.data || { h: -1, x: E.x0() };
+  if (PTR.h < hNow - 1) {
+    const days = {}; let x = PTR.x;
+    for (let h = PTR.h + 1; h <= hNow - 1; h++) {
+      const { px, x: xe } = E.hourTicks(seed, h, x), v = { c: E.candleOf(px), xs: x, x: xe };
+      HC.set(h, v); TK.set(h, px); (days[dayOf(h)] ||= {})[h] = v; x = xe;
+    }
+    for (const [d, hours] of Object.entries(days)) { const old = (await S().get(`mk/d${d}`))?.data || {}; await S().set(`mk/d${d}`, { ...old, ...hours }); }
+    PTR = { h: hNow - 1, x }; await S().set("mk/ptr", PTR);
+  }
+  return hNow;
+}
+async function hourInfo(h) { if (!HC.has(h)) await loadDay(dayOf(h)); return HC.get(h); }
+// all 360 prices of hour h (the current hour is computed in full but only ever served up to now)
+async function hourPx(h, hNow) {
+  if (TK.has(h) && h < hNow) return TK.get(h);
+  const { seed } = await secret();
+  const xs = h === hNow ? (PTR.h === h - 1 ? PTR.x : (await hourInfo(h - 1))?.x || E.x0()) : (await hourInfo(h)).xs;
+  const { px } = E.hourTicks(seed, h, xs);
+  if (h < hNow) { TK.set(h, px); if (TK.size > 60) TK.delete(TK.keys().next().value); }
+  else TK.set("cur", { h, px });
+  return px;
+}
+async function curPx(hNow) { const c = TK.get("cur"); return c && c.h === hNow ? c.px : hourPx(hNow, hNow); }
+async function priceAt(si, k, hNow) { const h = Math.floor(k / E.TPH); const px = h === hNow ? await curPx(hNow) : await hourPx(h, hNow); return px[si][k - h * E.TPH]; }
+// first tick in (from, to] where the price touches level (long: at or below, short: at or above)
+async function firstCross(si, from, to, level, dir, hNow) {
+  for (let h = Math.floor((from + 1) / E.TPH); h <= Math.floor(to / E.TPH); h++) {
+    const a = Math.max(from + 1, h * E.TPH), b = Math.min(to, h * E.TPH + E.TPH - 1);
+    if (h < hNow && a === h * E.TPH && b === a + E.TPH - 1) { const c = (await hourInfo(h)).c[si]; if (dir > 0 ? c[2] > level : c[1] < level) continue; }
+    const px = h === hNow ? await curPx(hNow) : await hourPx(h, hNow);
+    for (let k = a; k <= b; k++) { const p = px[si][k - h * E.TPH]; if (dir > 0 ? p <= level : p >= level) return k; }
+  }
+  return null;
+}
+async function marketView(now, since, hNow) {
+  const { seed } = await secret(), k = E.tickAt(now), px = await curPx(hNow), off = k - hNow * E.TPH;
+  const from = Math.max(0, since != null && since >= k - 359 && since <= k ? since + 1 : k - 359);
+  const prev = hNow > 0 && from < hNow * E.TPH ? await hourPx(hNow - 1, hNow) : null;
+  const full = since == null || Math.floor(since / E.TPH) !== hNow;
+  const syms = [];
+  for (let si = 0; si < E.SYMS.length; si++) {
+    const t = []; for (let j = from; j <= k; j++) { const h = Math.floor(j / E.TPH); if (h < 0) continue; t.push(+(h === hNow ? px[si][j - h * E.TPH] : prev[si][j - h * E.TPH]).toPrecision(7)); }
+    const o = { s: E.SYMS[si].s, what: E.SYMS[si].what, heat: E.SYMS[si].heat, dp: E.SYMS[si].dp, p: px[si][off], from, t };
+    if (full) {
+      const c = []; for (let h = Math.max(0, hNow - 24); h < hNow; h++) c.push((await hourInfo(h)).c[si].map(v => +v.toPrecision(7)));
+      const cur = px[si].slice(0, off + 1); c.push([cur[0], Math.max(...cur), Math.min(...cur), cur[off]].map(v => +v.toPrecision(7)));
+      o.c = c; o.d0 = hNow >= 24 ? (await hourInfo(hNow - 24)).c[si][0] : (hNow > 0 ? (await hourInfo(0)).c[si][0] : cur[0]);
+    }
+    syms.push(o);
+  }
+  // news from the last 24 hours (newest first)
+  let news = null;
+  if (full || since == null) { news = []; for (let j = k; j > k - 8640 && j >= 0 && news.length < 12; j--) for (let si = 0; si < E.SYMS.length; si++) { const n = E.newsAt(seed, si, j); if (n) news.push({ t: E.tickTime(j), s: E.SYMS[si].s, text: n.text, dir: n.dir, size: n.size }); } }
+  else { news = []; for (let j = Math.max(since + 1, 0); j <= k; j++) for (let si = 0; si < E.SYMS.length; si++) { const n = E.newsAt(seed, si, j); if (n) news.push({ t: E.tickTime(j), s: E.SYMS[si].s, text: n.text, dir: n.dir, size: n.size }); } }
+  return { k, h: hNow, full, syms, news };
+}
+
+/* ---------- races ---------- */
+const RC = new Map();
+async function card(r) { if (!RC.has(r)) { const { seed } = await secret(); const c = E.raceCard(seed, r); c.order = E.raceOrder(seed, c); RC.set(r, c); if (RC.size > 200) RC.delete(RC.keys().next().value); } return RC.get(r); }
+async function raceView(now) {
+  const r = E.raceIndex(now), c = await card(r), last = [];
+  for (let j = r - 1; j >= Math.max(0, r - 6); j--) { const p = await card(j); const w = p.H[p.order[0]]; last.push({ r: j, name: p.name, start: p.start, winner: w.n, silk: w.silk, odds: w.odds, order: p.order, H: p.H.map(h => ({ n: h.n, silk: h.silk, odds: h.odds })) }); }
+  return { card: E.publicCard(c), closes: c.start - E.BET_CLOSE_MS, last };
+}
+
+/* ---------- users ---------- */
+const keyOf = n => String(n).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+async function pinHash(pin, salt) { const { pepper } = await secret(); return createHash("sha256").update(`${salt}:${pin}:${pepper}`).digest("hex"); }
+async function loadUser(key) { return S().get(`u/${key}`); }
+async function saveUser(u, etag) { const r = await S().set(`u/${u.key}`, u, etag ? { onlyIfMatch: etag } : {}); return r.modified !== false; }
+const hist = (u, e) => { u.hist.unshift({ t: Date.now(), ...e }); u.hist.length = Math.min(u.hist.length, 40); };
+const fresh = (u, season) => { u.season = season; u.cash = E.START_CASH; u.pos = []; u.bets = []; u.stats = { trades: 0, liqs: 0, wins: 0, best: 0, races: 0, raceWins: 0 }; u.bk = { n: 0, last: 0 }; };
+
+// bring a user up to date: new season, liquidations, settled races. Returns true if anything changed.
+async function settle(u, now, hNow) {
+  let ch = false; const sea = E.seasonOf(now), k = E.tickAt(now);
+  if (u.season !== sea.id) { (u.past ||= []).push({ season: u.season, eq: Math.round(await equity(u, now, hNow, true)) }); fresh(u, sea.id); hist(u, { type: "season", text: `New season: ${sea.label}. Everyone's back to €${E.START_CASH.toLocaleString("en-IE")}.` }); return true; }
+  for (const p of u.pos.slice()) {
+    const si = E.SYMS.findIndex(s => s.s === p.s), kx = await firstCross(si, p.chk ?? p.t0, k, p.liq, p.dir, hNow);
+    if (kx != null) { u.pos = u.pos.filter(q => q !== p); u.stats.liqs++; hist(u, { type: "liq", text: `Liquidated: ${p.dir > 0 ? "long" : "short"} $${p.s} ${p.lev}x`, amt: -(p.m + p.fee), at: E.tickTime(kx) }); ch = true; }
+    else if (p.chk !== k) { p.chk = k; ch = true; }
+  }
+  for (const b of u.bets.slice()) {
+    if (E.raceStart(b.r) > now) continue;
+    const c = await card(b.r), won = c.order[0] === b.h; u.bets = u.bets.filter(x => x !== b); u.stats.races++;
+    if (won) { const pay = Math.round(b.s * E.dec(b.odds) * 100) / 100; u.cash += pay; u.stats.raceWins++; u.stats.best = Math.max(u.stats.best, pay - b.s); hist(u, { type: "win", text: `${c.H[b.h].n} won at ${b.odds}!`, amt: pay }); }
+    else hist(u, { type: "lose", text: `${c.H[b.h].n} lost (${c.H[c.order[0]].n} won)`, amt: -b.s });
+    ch = true;
+  }
+  return ch;
+}
+async function posValue(p, hNow, k) { const si = E.SYMS.findIndex(s => s.s === p.s), px = await priceAt(si, k, hNow); return { px, pnl: p.dir * p.m * p.lev * (px - p.entry) / p.entry }; }
+async function equity(u, now, hNow, noSettle) {
+  const k = E.tickAt(now); let eq = u.cash;
+  for (const p of u.pos) { const { pnl } = await posValue(p, hNow, k); eq += Math.max(0, p.m + pnl); }
+  for (const b of u.bets) eq += b.s;
+  return eq;
+}
+async function meView(u, now, hNow) {
+  const k = E.tickAt(now), pos = [];
+  for (const p of u.pos) { const { px, pnl } = await posValue(p, hNow, k); pos.push({ ...p, px, pnl }); }
+  return { name: u.name, cash: u.cash, eq: await equity(u, now, hNow), pos, bets: u.bets, hist: u.hist.slice(0, 25), stats: u.stats, bk: u.bk, past: u.past || [] };
+}
+
+/* ---------- http ---------- */
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const bad = (msg, status = 400) => json({ error: msg }, status);
+async function auth(req) {
+  const t = req.headers.get("x-ex-token"); if (!t || t.length > 64) return null;
+  const ti = await S().get(`t/${t}`); if (!ti) return null;
+  const u = await loadUser(ti.data.key); return u ? { u: u.data, etag: u.etag, token: t } : null;
+}
+// run a change against a user with optimistic locking, retrying if two requests collide
+async function mutate(req, now, hNow, fn) {
+  for (let i = 0; i < 4; i++) {
+    const a = await auth(req); if (!a) return bad("Please log in again.", 401);
+    const u = a.u; await settle(u, now, hNow);
+    const out = await fn(u); if (out instanceof Response) return out;
+    if (await saveUser(u, a.etag)) return json({ ok: true, ...out, me: await meView(u, now, hNow) });
+  }
+  return bad("Busy, try that again.", 409);
+}
+
+export default async function handler(req) {
+  const url = new URL(req.url), route = url.pathname.replace(/^\/trading\/api\/?/, "").replace(/\/$/, "");
+  const now = Date.now();
+  let body = {};
+  if (req.method === "POST") { try { body = await req.json(); } catch (e) { return bad("Bad request."); } }
+  try {
+    const hNow = await ensureMarket(now);
+    const season = E.seasonOf(now);
+
+    if (route === "state") {
+      const since = url.searchParams.has("since") ? +url.searchParams.get("since") : null;
+      const out = { now, season, market: await marketView(now, since, hNow), race: await raceView(now) };
+      const a = await auth(req);
+      if (a) { if (await settle(a.u, now, hNow)) await saveUser(a.u, a.etag); out.me = await meView(a.u, now, hNow); }
+      return json(out);
+    }
+
+    if (route === "register") {
+      const name = String(body.name || "").trim().replace(/\s+/g, " "), pin = String(body.pin || ""), key = keyOf(name);
+      if (!/^[\p{L}0-9 _.'-]{2,16}$/u.test(name) || key.length < 2) return bad("Names are 2–16 letters or numbers.");
+      if (!/^\d{4}$/.test(pin)) return bad("Your PIN is 4 digits.");
+      const salt = randomBytes(8).toString("hex"), token = randomUUID();
+      const u = { v: 1, key, name, pin: { salt, h: await pinHash(pin, salt) }, created: now, tokens: [token], hist: [], fails: 0, lock: 0 };
+      fresh(u, season.id); hist(u, { type: "join", text: `Welcome to the Exchange. Here's €${E.START_CASH.toLocaleString("en-IE")} to start.` });
+      const w = await S().set(`u/${key}`, u, { onlyIfNew: true });
+      if (w.modified === false) return bad("That name's taken. Pick another, or log in if it's you.", 409);
+      await S().set(`t/${token}`, { key });
+      return json({ ok: true, token, me: await meView(u, now, hNow) });
+    }
+
+    if (route === "login") {
+      const key = keyOf(body.name || ""), r = key && await loadUser(key);
+      if (!r) return bad("No account with that name.", 404);
+      const u = r.data;
+      if (u.lock > now) return bad(`Too many wrong PINs. Try again in ${Math.ceil((u.lock - now) / 60000)} min.`, 429);
+      if (await pinHash(String(body.pin || ""), u.pin.salt) !== u.pin.h) {
+        u.fails = (u.fails || 0) + 1; if (u.fails >= 8) { u.lock = now + 10 * 60000; u.fails = 0; }
+        await saveUser(u, r.etag); return bad("Wrong PIN.", 403);
+      }
+      const token = randomUUID(); u.fails = 0; u.tokens = [token, ...(u.tokens || [])];
+      for (const old of u.tokens.splice(5)) await S().del(`t/${old}`);
+      await settle(u, now, hNow); await saveUser(u); await S().set(`t/${token}`, { key: u.key });
+      return json({ ok: true, token, me: await meView(u, now, hNow) });
+    }
+
+    if (route === "logout") { const t = req.headers.get("x-ex-token"); if (t) await S().del(`t/${t}`); return json({ ok: true }); }
+
+    if (route === "trade") return mutate(req, now, hNow, async u => {
+      const si = E.SYMS.findIndex(s => s.s === body.s), lev = +body.lev, dir = +body.dir > 0 ? 1 : -1, m = Math.round(+body.stake * 100) / 100;
+      if (si < 0 || !E.LEVS.includes(lev)) return bad("Pick a market and a leverage.");
+      if (!(m >= 10)) return bad("Minimum stake is €10.");
+      if (u.pos.length >= 8) return bad("Max 8 open positions. Close one first.");
+      const fee = Math.round(m * lev * E.FEE * 100) / 100;
+      if (m + fee > u.cash + 0.001) return bad("Not enough cash for that stake plus the fee.");
+      const k = E.tickAt(now), px = await priceAt(si, k, hNow);
+      const p = { id: randomBytes(4).toString("hex"), s: body.s, dir, lev, m, entry: px, t0: k, chk: k, liq: px * (1 - dir * E.MAINT / lev), fee };
+      u.cash = Math.round((u.cash - m - fee) * 100) / 100; u.pos.push(p); u.stats.trades++;
+      hist(u, { type: "open", text: `${dir > 0 ? "Long" : "Short"} $${p.s} ${lev}x at ${px.toPrecision(5)}`, amt: -(m + fee) });
+      return { filled: px };
+    });
+
+    if (route === "close") return mutate(req, now, hNow, async u => {
+      const p = u.pos.find(q => q.id === body.id); if (!p) return bad("That position is already closed (maybe liquidated).", 404);
+      const k = E.tickAt(now), { px, pnl } = await posValue(p, hNow, k), fee = Math.round(p.m * p.lev * E.FEE * 100) / 100;
+      const back = Math.max(0, p.m + pnl - fee), net = back - p.m - p.fee;
+      u.cash = Math.round((u.cash + back) * 100) / 100; u.pos = u.pos.filter(q => q !== p);
+      if (net > 0) { u.stats.wins++; u.stats.best = Math.max(u.stats.best, net); }
+      hist(u, { type: "close", text: `Closed $${p.s} ${p.lev}x at ${px.toPrecision(5)} (${net >= 0 ? "+" : "−"}€${Math.abs(net).toFixed(2)} after fees)`, amt: back });
+      return { closed: px, net };
+    });
+
+    if (route === "bet") return mutate(req, now, hNow, async u => {
+      const r = E.raceIndex(now), c = await card(r), h = +body.h, s = Math.round(+body.stake);
+      if (+body.r !== r) return bad("That race has gone. Bet on the next one.");
+      if (now > c.start - E.BET_CLOSE_MS) return bad("Betting's closed. They're going behind the stalls.");
+      if (!(h >= 0 && h < 6)) return bad("Pick a horse.");
+      if (!(s >= 10 && s <= 1000)) return bad("Bets are €10 to €1,000.");
+      const onRace = u.bets.filter(b => b.r === r).reduce((a, b) => a + b.s, 0);
+      if (onRace + s > 2000) return bad("Max €2,000 on one race.");
+      if (s > u.cash) return bad("Not enough cash.");
+      u.cash -= s; u.bets.push({ r, h, s, odds: c.H[h].odds });
+      hist(u, { type: "bet", text: `€${s} on ${c.H[h].n} at ${c.H[h].odds}`, amt: -s });
+      return {};
+    });
+
+    if (route === "bankrupt") return mutate(req, now, hNow, async u => {
+      if (u.pos.length || u.bets.length) return bad("Close your positions and wait for your bets to finish first.");
+      if (u.cash >= 500) return bad("You've still got money. Bankruptcy is for €500 or less.");
+      if (now - (u.bk.last || 0) < 86400000) return bad("One bailout a day. Come back tomorrow.");
+      u.cash = 2000; u.bk = { n: (u.bk.n || 0) + 1, last: now };
+      hist(u, { type: "bankrupt", text: "Declared bankruptcy. The Exchange lends you €2,000. Everyone can see the 💸.", amt: 2000 });
+      return {};
+    });
+
+    if (route === "leaderboard") {
+      const key = `lb/${season.id}`, snap = await S().get(key);
+      if (snap && now - snap.data.ts < 45000) return json({ ...snap.data, hof: (await S().get("hof"))?.data || [] });
+      const rows = [];
+      for (const k of await S().keys("u/")) {
+        const r = await loadUser(k.slice(2)); if (!r) continue; const u = r.data;
+        await settle(u, now, hNow); // evaluated for ranking only; each player saves their own record
+        rows.push({ name: u.name, eq: Math.round(await equity(u, now, hNow)), trades: u.stats.trades, liqs: u.stats.liqs, bk: u.bk.n || 0, best: Math.round(u.stats.best || 0), races: u.stats.races, open: u.pos.length });
+      }
+      rows.sort((a, b) => b.eq - a.eq);
+      const data = { ts: now, season, rows: rows.slice(0, 100), players: rows.length };
+      await S().set(key, data);
+      // hall of fame: the final standings of finished seasons
+      const hof = (await S().get("hof"))?.data || [];
+      for (const lk of await S().keys("lb/")) { const id = lk.slice(3); if (id === season.id || hof.some(x => x.id === id)) continue; const old = (await S().get(lk))?.data; if (old) hof.unshift({ id, label: old.season.label, top: old.rows.slice(0, 3) }); await S().set("hof", hof); }
+      return json({ ...data, hof });
+    }
+
+    return bad("Not found.", 404);
+  } catch (e) {
+    console.error(e);
+    return bad("Something went wrong on the Exchange. Try again.", 500);
+  }
+}

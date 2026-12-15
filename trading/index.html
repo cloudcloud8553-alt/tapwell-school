@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700;800&display=swap">
-<link rel="stylesheet" href="/trading/arcade.css?v=1">
+<link rel="stylesheet" href="/trading/arcade.css?v=2">
 </head>
 <body>
 <div class="wrap"><div class="bar"><a class="logo" href="/trading/"><i>t</i>TAPWELL<small>FLOOR</small></a><div class="barr" id="barr"></div></div></div>
@@ -22,24 +22,27 @@
   <section class="hero">
     <span class="eyebrow">Trading floor · open 24/7 · no real money</span>
     <h1 class="title">Lose fake money.<br>Learn real lessons.</h1>
-    <p class="lead">Seven games about markets, odds, accounts and being skint. Built to be played for fun; you'll accidentally learn something.</p>
   </section>
+  <a class="live" href="/trading/exchange/">
+    <span class="dot">● LIVE</span>
+    <h2>Tapwell Exchange</h2>
+    <p>The class game. €10,000 of fake money, one live market everyone trades, a race every 5 minutes, and a leaderboard that resets each semester.</p>
+    <div class="lead3" id="lead3"><span class="mut">Loading the leaderboard…</span></div>
+    <span class="btn amber big">Enter the Exchange ▸</span>
+  </a>
+  <h2 class="eyebrow" style="margin-top:34px">Practice games · no money, just for fun</h2>
   <div class="cabs" id="cabs"></div>
   <h2 class="eyebrow" style="margin-top:34px">Tools</h2>
   <div class="shelf" id="tools"></div>
   <footer class="fine">For fun and learning. Nothing here is financial advice, and no game uses real money.<br><a href="/" style="color:var(--mut)">Study library</a> · <a href="/logout" style="color:var(--mut)">Log out</a></footer>
 </main>
-<script src="/trading/arcade.js?v=1"></script>
+<script src="/trading/arcade.js?v=2"></script>
 <script>
 "use strict";
 // add a game: make /trading/<slug>/ and add it here. fmt formats the saved best score.
 const GAMES = [
-  { slug: "leverage", name: "Leverage Roulette", ic: "🎰", col: "--down", tag: "A live chart, up to 100x leverage, and a liquidation line that's always too close.",
-    why: "Arcade-fast. Every candle is a heart attack.", len: "90 sec", fmt: v => A.eur(v) },
   { slug: "market-maker", name: "Market Maker", ic: "🎲", col: "--cyan", tag: "Quote buy and sell prices on dice, cards and coins. The bots are out to get you.",
     why: "Hugh knows something. Darragh knows nothing. Which one just hit you?", len: "4 min", fmt: v => A.sgn(v) },
-  { slug: "bookie", name: "The Bookie", ic: "🐎", col: "--amber", tag: "Set the odds at the Galway Races. The punters are thick, the syndicate isn't.",
-    why: "Sweat a 33/1 shot you priced too generously.", len: "5 races", fmt: v => A.sgn(v) },
   { slug: "cook-the-books", name: "Cook the Books", ic: "🧾", col: "--violet", tag: "You're the CFO of Shannon Widgets Ltd. The numbers need to look good. The auditor is watching.",
     why: "Play the villain. Every trick is a real accounting rule bent the wrong way.", len: "5 years", fmt: v => A.eur(v) + " bonus" },
   { slug: "real-or-random", name: "Real or Random?", ic: "📈", col: "--up", tag: "One chart is a real market. One is a coin flipping. Spot the real one.",
@@ -61,6 +64,11 @@ document.getElementById("tools").innerHTML = TOOLS.map(g => `<a class="cab" href
 const T = ["SPUD", "GUINNESS", "CURRYCHIP", "PINERGY", "TAYTO", "RAIN", "SUPERMACS", "LUAS", "PENNEYS", "HOUSING", "RYANAIR", "TUSPOINTS", "LIDLMIDDLEAISLE", "DOMINOS", "BUSEIREANN", "RENT", "SAUSAGEROLL", "MAMSDINNER"];
 const fake = s => { const c = (s === "RENT" || s === "PINERGY" || s === "HOUSING") ? A.rnd(3, 40) : s === "BUSEIREANN" ? -A.rnd(1, 30) : A.gauss() * 6; return `<span><b>$${s}</b><span class="${c >= 0 ? "up" : "down"}">${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(1)}%</span></span>`; };
 const run = A.shuffle(T).map(fake).join(""); document.getElementById("tape").innerHTML = run + run;
+// live leaderboard teaser
+fetch("/trading/api/leaderboard").then(r => r.json()).then(lb => {
+  const el = document.getElementById("lead3"); if (!lb.rows) throw 0;
+  el.innerHTML = lb.rows.length ? `<span class="mut">${A.esc(lb.season.label)} · ${lb.players} player${lb.players === 1 ? "" : "s"}</span>` + lb.rows.slice(0, 3).map((r, i) => `<div><span>${["🥇", "🥈", "🥉"][i]} ${A.esc(r.name)}</span><b>${A.eur(r.eq)}</b></div>`).join("") : `<span class="mut">Nobody's on the board yet. Be first.</span>`;
+}).catch(() => { document.getElementById("lead3").innerHTML = ""; });
 </script>
 </body>
 </html>
