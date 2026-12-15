@@ -31,25 +31,26 @@ async function secret() {
 }
 
 /* ---------- market ---------- */
+const MK = "mk2/"; // v2 markets ($TUS, $PINT, $TAPWELL, $STUDY)
 const HC = new Map(); // hour -> { c: candles per symbol, xs: log-prices at the start, x: at the end }
 const TK = new Map(); // hour -> price arrays per symbol
 let PTR = null; // last complete hour stored
 const dayOf = h => Math.floor(h / 24);
 async function loadDay(d) {
-  const r = await S().get(`mk/d${d}`);
+  const r = await S().get(`${MK}d${d}`);
   if (r) for (const [h, v] of Object.entries(r.data)) HC.set(+h, v);
 }
 async function ensureMarket(now) {
   const { seed } = await secret(), hNow = Math.floor(E.tickAt(now) / E.TPH);
-  if (!PTR || PTR.h < hNow - 1) PTR = (await S().get("mk/ptr"))?.data || { h: -1, x: E.x0() };
+  if (!PTR || PTR.h < hNow - 1) PTR = (await S().get(MK + "ptr"))?.data || { h: -1, x: E.x0() };
   if (PTR.h < hNow - 1) {
     const days = {}; let x = PTR.x;
     for (let h = PTR.h + 1; h <= hNow - 1; h++) {
       const { px, x: xe } = E.hourTicks(seed, h, x), v = { c: E.candleOf(px), xs: x, x: xe };
       HC.set(h, v); TK.set(h, px); (days[dayOf(h)] ||= {})[h] = v; x = xe;
     }
-    for (const [d, hours] of Object.entries(days)) { const old = (await S().get(`mk/d${d}`))?.data || {}; await S().set(`mk/d${d}`, { ...old, ...hours }); }
-    PTR = { h: hNow - 1, x }; await S().set("mk/ptr", PTR);
+    for (const [d, hours] of Object.entries(days)) { const old = (await S().get(`${MK}d${d}`))?.data || {}; await S().set(`${MK}d${d}`, { ...old, ...hours }); }
+    PTR = { h: hNow - 1, x }; await S().set(MK + "ptr", PTR);
   }
   return hNow;
 }
@@ -94,8 +95,8 @@ async function marketView(now, since, hNow) {
   }
   // news from the last 24 hours (newest first)
   let news = null;
-  if (full || since == null) { news = []; for (let j = k; j > k - 8640 && j >= 0 && news.length < 12; j--) for (let si = 0; si < E.SYMS.length; si++) { const n = E.newsAt(seed, si, j); if (n) news.push({ t: E.tickTime(j), s: E.SYMS[si].s, text: n.text, dir: n.dir, size: n.size }); } }
-  else { news = []; for (let j = Math.max(since + 1, 0); j <= k; j++) for (let si = 0; si < E.SYMS.length; si++) { const n = E.newsAt(seed, si, j); if (n) news.push({ t: E.tickTime(j), s: E.SYMS[si].s, text: n.text, dir: n.dir, size: n.size }); } }
+  if (full || since == null) { news = []; for (let j = k; j > k - 8640 && j >= 0 && news.length < 12; j--) for (let si = 0; si < E.SYMS.length; si++) { const n = E.newsAt(seed, si, j); if (n) news.push({ t: E.tickTime(j), s: E.SYMS[si].s, text: n.text, dir: n.dir, size: n.size, big: !!n.big, teaser: !!n.teaser }); } }
+  else { news = []; for (let j = Math.max(since + 1, 0); j <= k; j++) for (let si = 0; si < E.SYMS.length; si++) { const n = E.newsAt(seed, si, j); if (n) news.push({ t: E.tickTime(j), s: E.SYMS[si].s, text: n.text, dir: n.dir, size: n.size, big: !!n.big, teaser: !!n.teaser }); } }
   return { k, h: hNow, full, syms, news };
 }
 
@@ -103,9 +104,9 @@ async function marketView(now, since, hNow) {
 const RC = new Map();
 async function card(r) { if (!RC.has(r)) { const { seed } = await secret(); const c = E.raceCard(seed, r); c.order = E.raceOrder(seed, c); RC.set(r, c); if (RC.size > 200) RC.delete(RC.keys().next().value); } return RC.get(r); }
 async function raceView(now) {
-  const r = E.raceIndex(now), c = await card(r), last = [];
+  const r = E.raceIndex(now), c = await card(r), last = [], all = (await S().get(`rb/${r}`))?.data || [];
   for (let j = r - 1; j >= Math.max(0, r - 6); j--) { const p = await card(j); const w = p.H[p.order[0]]; last.push({ r: j, name: p.name, start: p.start, winner: w.n, silk: w.silk, odds: w.odds, order: p.order, H: p.H.map(h => ({ n: h.n, silk: h.silk, odds: h.odds })) }); }
-  return { card: E.publicCard(c), closes: c.start - E.BET_CLOSE_MS, last };
+  return { card: E.publicCard(c), closes: c.start - E.BET_CLOSE_MS, last, all };
 }
 
 /* ---------- users ---------- */
@@ -119,6 +120,7 @@ const fresh = (u, season) => { u.season = season; u.cash = E.START_CASH; u.pos =
 // bring a user up to date: new season, liquidations, settled races. Returns true if anything changed.
 async function settle(u, now, hNow) {
   let ch = false; const sea = E.seasonOf(now), k = E.tickAt(now);
+  if ((u.v || 1) < 2) { fresh(u, sea.id); u.v = 2; hist(u, { type: "season", text: "The Exchange relaunched with new markets: $TUS, $PINT, $TAPWELL and $STUDY. Everyone's back to €10,000." }); return true; }
   if (u.season !== sea.id) { (u.past ||= []).push({ season: u.season, eq: Math.round(await equity(u, now, hNow, true)) }); fresh(u, sea.id); hist(u, { type: "season", text: `New season: ${sea.label}. Everyone's back to €${E.START_CASH.toLocaleString("en-IE")}.` }); return true; }
   for (const p of u.pos.slice()) {
     const si = E.SYMS.findIndex(s => s.s === p.s), kx = await firstCross(si, p.chk ?? p.t0, k, p.liq, p.dir, hNow);
@@ -161,7 +163,7 @@ async function mutate(req, now, hNow, fn) {
     const a = await auth(req); if (!a) return bad("Please log in again.", 401);
     const u = a.u; await settle(u, now, hNow);
     const out = await fn(u); if (out instanceof Response) return out;
-    if (await saveUser(u, a.etag)) return json({ ok: true, ...out, me: await meView(u, now, hNow) });
+    if (await saveUser(u, a.etag)) { const { _after, ...rest } = out || {}; if (_after) await _after(); return json({ ok: true, ...rest, me: await meView(u, now, hNow) }); }
   }
   return bad("Busy, try that again.", 409);
 }
@@ -188,7 +190,7 @@ export default async function handler(req) {
       if (!/^[\p{L}0-9 _.'-]{2,16}$/u.test(name) || key.length < 2) return bad("Names are 2–16 letters or numbers.");
       if (!/^\d{4}$/.test(pin)) return bad("Your PIN is 4 digits.");
       const salt = randomBytes(8).toString("hex"), token = randomUUID();
-      const u = { v: 1, key, name, pin: { salt, h: await pinHash(pin, salt) }, created: now, tokens: [token], hist: [], fails: 0, lock: 0 };
+      const u = { v: 2, key, name, pin: { salt, h: await pinHash(pin, salt) }, created: now, tokens: [token], hist: [], fails: 0, lock: 0 };
       fresh(u, season.id); hist(u, { type: "join", text: `Welcome to the Exchange. Here's €${E.START_CASH.toLocaleString("en-IE")} to start.` });
       const w = await S().set(`u/${key}`, u, { onlyIfNew: true });
       if (w.modified === false) return bad("That name's taken. Pick another, or log in if it's you.", 409);
@@ -248,7 +250,9 @@ export default async function handler(req) {
       if (s > u.cash) return bad("Not enough cash.");
       u.cash -= s; u.bets.push({ r, h, s, odds: c.H[h].odds });
       hist(u, { type: "bet", text: `€${s} on ${c.H[h].n} at ${c.H[h].odds}`, amt: -s });
-      return {};
+      return { _after: async () => { // add it to the race's public list of bets
+        for (let i = 0; i < 5; i++) { const cur = await S().get(`rb/${r}`), list = cur?.data || []; list.push({ n: u.name, h, s, t: now });
+          const w = await S().set(`rb/${r}`, list, cur ? { onlyIfMatch: cur.etag } : { onlyIfNew: true }); if (w.modified !== false) break; } } };
     });
 
     if (route === "bankrupt") return mutate(req, now, hNow, async u => {

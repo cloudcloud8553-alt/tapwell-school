@@ -13,19 +13,26 @@ export const MAINT = 0.9; // liquidated when losses reach 90% of the stake
 export const LEVS = [1, 2, 5, 10, 25];
 
 export const SYMS = [
-  { s: "SPUD", what: "Meme coin", heat: "spicy", base: 0.42, dayVol: 0.07, hlHours: 36, news: 1 / 2160, jump: 0.07, dp: 4,
-    hl: [[1, "Influencer with 9 followers calls $SPUD 'the future of money'"], [1, "Elon tweets a potato emoji"], [1, "$SPUD listed on a dodgy exchange in the Seychelles"], [1, "$SPUD short squeeze: the bears are getting cooked"],
-      [-1, "Whale dumps 30% of the $SPUD supply"], [-1, "Your Mam just bought $SPUD. The top is in."], [-1, "$SPUD founder seen leaving Shannon with a large bag"], [-1, "Bug found: the $SPUD smart contract is a spreadsheet"]] },
-  { s: "CHIP", what: "Crypto", heat: "hot", base: 64.2, dayVol: 0.04, hlHours: 96, news: 1 / 4320, jump: 0.045, dp: 2,
-    hl: [[1, "$CHIP ETF approved (by someone, somewhere)"], [1, "Supermac's to accept $CHIP for curry chips"], [1, "Big bank 'exploring' $CHIP"],
-      [-1, "Exchange 'temporarily' pauses $CHIP withdrawals"], [-1, "Central Bank: 'we are watching $CHIP'"], [-1, "$CHIP hacked, again"]] },
-  { s: "PINT", what: "Brewery, blue chip", heat: "mild", base: 27.9, dayVol: 0.011, hlHours: 240, news: 1 / 17280, jump: 0.025, dp: 2,
-    hl: [[1, "Pint sales up for Six Nations weekend"], [1, "$PINT beats profit forecasts"], [1, "Christmas trading 'very strong'"],
-      [-1, "Price of a pint in Dublin passes €8, drinkers revolt"], [-1, "Barley harvest ruined by rain"], [-1, "Dry January hits $PINT sales"]] },
-  { s: "RAIN", what: "Limerick rain futures", heat: "wild", base: 100, dayVol: 0.05, hlHours: 24, news: 1 / 2880, jump: 0.05, dp: 2,
-    hl: [[1, "Met Éireann: yellow rain warning for Limerick"], [1, "Shannon bursts its banks (again)"], [1, "Forecast: 'showers, merging to longer spells of showers'"],
-      [-1, "Sun spotted over Moylish, students confused"], [-1, "Heatwave: it's 19 degrees"], [-1, "Dry week forecast, umbrella sales collapse"]] },
+  { s: "TUS", what: "The university", heat: "steady-ish", base: 18.4, dayVol: 0.035, hlHours: 72, news: 1 / 3600, jump: 0.05, dp: 2,
+    hl: [[1, "TUS climbs the university rankings (again)"], [1, "Moylish canteen brings back €3 curry chips"], [1, "Record CAO demand for TUS courses"], [1, "TUS lands big research grant"],
+      [-1, "Wi-Fi down across Moylish for three days"], [-1, "Car park charges double overnight"], [-1, "Exam timetable leaked (it's last year's)"], [-1, "Heating breaks in the library in December"]] },
+  { s: "PINT", what: "Brewery", heat: "lively", base: 27.9, dayVol: 0.035, hlHours: 96, news: 1 / 4320, jump: 0.045, dp: 2,
+    hl: [[1, "Pint sales up for Six Nations weekend"], [1, "$PINT beats profit forecasts"], [1, "Christmas trading 'very strong'"], [1, "Students' union bar reopens"],
+      [-1, "Price of a pint in Dublin passes €8, drinkers revolt"], [-1, "Barley harvest ruined by rain"], [-1, "Dry January hits $PINT sales"], [-1, "Keg shortage hits Limerick pubs"]] },
+  { s: "TAPWELL", what: "Limerick startup", heat: "spicy", base: 4.2, dayVol: 0.07, hlHours: 36, news: 1 / 2160, jump: 0.07, dp: 3,
+    hl: [[1, "Tapwell signs another Limerick pub"], [1, "Influencer with 9 followers calls $TAPWELL 'the next Stripe'"], [1, "Tapwell launches an app nobody asked for, everyone downloads it"], [1, "Rumour: big tech sniffing around Tapwell"],
+      [-1, "Tapwell's founders seen arguing over the Pinergy bill"], [-1, "Tapwell NFC card taps the wrong Google page"], [-1, "Tapwell server down during the busiest night of the year"], [-1, "Co-founder 'taking a break' to play GTA"]] },
+  { s: "STUDY", what: "Study app token", heat: "wild", base: 1.0, dayVol: 0.065, hlHours: 48, news: 1 / 2880, jump: 0.06, dp: 3,
+    hl: [[1, "Exam season: $STUDY downloads go vertical"], [1, "$STUDY listed on a 'major' exchange"], [1, "Lecturer recommends $STUDY in class"], [1, "Past papers added, students rejoice"],
+      [-1, "Exams over, nobody opens $STUDY for a month"], [-1, "$STUDY hacked, flashcards replaced with memes"], [-1, "Whale dumps 30% of the $STUDY supply"], [-1, "Students discover the library instead"]] },
 ];
+// once a week, one market gets a big story (12–25%). A rumour appears 24 hours before, without saying which way.
+export const MAJOR = {
+  TUS: [[1, "BREAKING: TUS wins €200m to build a new Moylish campus"], [-1, "BREAKING: Moylish floods, campus shut for a week"]],
+  PINT: [[1, "BREAKING: Ireland win the Grand Slam, pubs drink the country dry"], [-1, "BREAKING: Government doubles the tax on a pint"]],
+  TAPWELL: [[1, "BREAKING: Tapwell signs every pub in Limerick in one deal"], [-1, "BREAKING: Tapwell's server catches fire, all review cards down"]],
+  STUDY: [[1, "BREAKING: Students using $STUDY all get Firsts"], [-1, "BREAKING: $STUDY app banned for leaking exam answers"]],
+};
 const NS = SYMS.length;
 const SIG = SYMS.map(c => c.dayVol / Math.sqrt(8640));
 const THETA = SYMS.map(c => Math.LN2 / (c.hlHours * TPH));
@@ -49,8 +56,27 @@ export const tickTime = k => EPOCH + k * TICK_MS;
 // volatility regime for a symbol in an hour (calm hours and wild hours)
 const regime = (seed, si, h) => Math.min(2.2, Math.max(0.5, Math.exp(0.45 * G(seed, 100, si, h))));
 
+// the weekly big story
+const WEEK = 168 * TPH, RAMP = 90, MJ = new Map();
+export function majorOf(seed, w) {
+  const key = seed[0] + ":" + w; if (MJ.has(key)) return MJ.get(key);
+  const si = Math.floor(U(seed, 600, w, 0) * SYMS.length), day = Math.floor(U(seed, 601, w, 0) * 7), hour = 10 + Math.floor(U(seed, 602, w, 0) * 11);
+  const pick = MAJOR[SYMS[si].s][U(seed, 603, w, 0) < 0.5 ? 0 : 1], size = 0.12 + 0.13 * U(seed, 604, w, 0);
+  const k = w * WEEK + day * 24 * TPH + hour * TPH + Math.floor(U(seed, 605, w, 0) * TPH);
+  const m = { w, si, k, dir: pick[0], text: pick[1], size, log: pick[0] * Math.log(1 + size) };
+  if (MJ.size > 200) MJ.clear(); MJ.set(key, m); return m;
+}
+// lasting effect of past big stories on where a market settles (fades by 30% a week)
+function majorShift(seed, si, h) {
+  const k = h * TPH, w = Math.floor(k / WEEK); let sh = 0;
+  for (let j = Math.max(0, w - 12); j <= w; j++) { const m = majorOf(seed, j); if (m.si === si && k >= m.k + RAMP) sh += m.log * Math.pow(0.7, w - j); }
+  return sh;
+}
 // the news, if any, at tick k for symbol si. Depends only on the hash, so it can be scanned cheaply.
 export function newsAt(seed, si, k) {
+  const m = majorOf(seed, Math.floor(k / WEEK));
+  if (m.si === si && k === m.k) return { dir: m.dir, text: m.text, size: m.size, big: true };
+  if (m.si === si && k === m.k - 24 * TPH) return { dir: 0, text: `RUMOUR: something big is coming for $${SYMS[si].s} in the next day. Nobody knows which way.`, size: 0, teaser: true };
   const c = SYMS[si];
   if (U(seed, 200, si, k) >= c.news || k < 30) return null;
   const pick = c.hl[Math.floor(U(seed, 210, si, k) * c.hl.length)];
@@ -68,9 +94,10 @@ function muAt(seed, si, h) {
 }
 // one step of the log-price for symbol si at tick k (k is the tick being produced)
 export function step(seed, si, k, x, h) {
-  let r = THETA[si] * (muAt(seed, si, h) - x) + SIG[si] * regime(seed, si, h) * G(seed, 10, si, k);
-  const n = newsAt(seed, si, k);
-  if (n) r += n.dir * Math.log(1 + n.size);
+  let r = THETA[si] * (muAt(seed, si, h) + majorShift(seed, si, h) - x) + SIG[si] * regime(seed, si, h) * G(seed, 10, si, k);
+  const m = majorOf(seed, Math.floor(k / WEEK));
+  if (m.si === si && k >= m.k && k < m.k + RAMP) r += m.log * (k === m.k ? 0.6 : 0.4 / (RAMP - 1)); // 60% at once, the rest over 15 minutes
+  else { const n = newsAt(seed, si, k); if (n && !n.teaser) r += n.dir * Math.log(1 + n.size); }
   return x + r;
 }
 export const x0 = () => MU.slice();

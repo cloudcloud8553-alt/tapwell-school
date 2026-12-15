@@ -117,7 +117,8 @@ function renderHome() {
   const last = store.get("last", null), lastMod = last && allModules().find(m => m.slug === last.slug && m.papers);
   page(banner({
     title: "Your study library", sub: esc(CAT.programme),
-    extra: `<div class="sems" role="group" aria-label="Semester">${CAT.semesters.map(s => `<button class="sem" data-sem="${s.id}" aria-pressed="${s.id === sem.id}">${esc(s.label.replace("Year ", "Y").replace(" · Semester ", " · S"))}${s.id === CAT.current ? "<small>now</small>" : ""}</button>`).join("")}</div>`
+    extra: `<a class="playbox" href="/trading/exchange/"><span class="pb-live">● LIVE</span><span class="pb-t">🎮 Tapwell Exchange</span><span class="pb-s">The class trading game. Live market, races every 5 minutes.</span><span class="pb-row"><span class="pb-l" id="pbl"></span><span class="pb-go">Play ▸</span></span></a>
+      <div class="sems" role="group" aria-label="Semester">${CAT.semesters.map(s => `<button class="sem" data-sem="${s.id}" aria-pressed="${s.id === sem.id}">${esc(s.label.replace("Year ", "Y").replace(" · Semester ", " · S"))}${s.id === CAT.current ? "<small>now</small>" : ""}</button>`).join("")}</div>`
   }), `
     ${upcoming.length ? `<section class="stack"><h2>Up next</h2><div class="upnext">${upcoming.map(({ m, t }) => {
       const { date, exact } = parseDate(t.date);
@@ -130,7 +131,15 @@ function renderHome() {
     <section class="stack"><div class="secthead"><h2>${esc(sem.label)}</h2><span class="eyebrow">${sem.modules.length} modules</span></div>
       <div class="grid">${mods.map(moduleCard).join("")}</div></section>`);
   app.querySelectorAll("[data-sem]").forEach(b => b.onclick = () => { store.set("sem", b.dataset.sem); renderHome(); });
+  playLeader();
   fillProgress(app);
+}
+// who's top of the Exchange, shown in the banner's game box (cached for 2 minutes to save requests)
+async function playLeader() {
+  const el = document.getElementById("pbl"); if (!el) return;
+  const show = lb => { if (!lb || !lb.rows) return; el.innerHTML = lb.rows.length ? `👑 ${esc(lb.rows[0].name)} €${Math.round(lb.rows[0].eq).toLocaleString("en-IE")}<br>${lb.players} playing` : "Nobody's on the board yet."; };
+  try { const c = JSON.parse(sessionStorage.getItem("pbl") || "null"); if (c && Date.now() - c.t < 120000) return show(c.lb); } catch (e) {}
+  try { const r = await fetch("/trading/api/leaderboard"), lb = await r.json(); sessionStorage.setItem("pbl", JSON.stringify({ t: Date.now(), lb })); show(lb); } catch (e) {}
 }
 function moduleCard(m) {
   const live = (m.pack && (m.tests || []).length) || m.papers;

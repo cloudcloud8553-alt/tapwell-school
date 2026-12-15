@@ -118,6 +118,17 @@ button{cursor:pointer;touch-action:manipulation}
 .sem{flex:none;border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:99px;padding:10px 16px;font-weight:800;min-height:44px;white-space:nowrap}
 .sem[aria-pressed="true"]{background:#fff;color:var(--ab,var(--a3))}
 .sem small{opacity:.8;font-weight:700;margin-left:4px}
+/* the game box in the home banner */
+.playbox{display:grid;gap:4px;text-decoration:none;color:#fff;background:rgba(10,13,20,.82);border:2px solid #ffc83d;border-radius:20px;padding:12px 16px;box-shadow:0 6px 0 rgba(0,0,0,.25),0 0 30px rgba(255,200,61,.25);transition:transform .12s;order:9}
+.playbox .pb-live{font:800 11px var(--mono);letter-spacing:2px;color:#ff4d6d;animation:pbblink 1.6s infinite}
+@keyframes pbblink{50%{opacity:.35}}
+.playbox .pb-t{font:700 20px/1.15 var(--display);color:#ffc83d}
+.playbox .pb-s{font-size:14px;opacity:.85;line-height:1.35}
+.playbox .pb-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}
+.playbox .pb-l{font:700 12.5px/1.35 var(--mono);color:#1fe28a}
+.playbox .pb-go{flex:none;background:#ffc83d;color:#1a1200;font:800 15px var(--body);border-radius:12px;padding:8px 16px;box-shadow:0 4px 0 #a87b0a}
+@media (hover:hover){.playbox:hover{transform:translateY(-2px)}}
+@media (min-width:980px){.banner .wrap{padding-right:350px}.playbox{position:absolute;right:max(16px,calc(var(--safe-r) + 12px));top:6px;width:320px}}
 
 /* home */
 .upnext{display:flex;flex-direction:column;gap:10px}
@@ -429,6 +440,6 @@ footer{font-size:13px;color:var(--mut);text-align:center;margin-top:24px;font-we
 <div class="tlink-row"><a class="tlink" href="/trading/" title="Trading simulations and accounting games">Trading &amp; games &#8599;</a></div>
 <script src="papers.js?v=13"></script>
 <script src="papers2.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

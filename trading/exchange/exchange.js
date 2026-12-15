@@ -5,7 +5,7 @@ const { $, $$, esc, eur, sgn, num, pick, clamp, sfx, buzz, toast, confetti, wait
 const app = $("#app");
 const API = "/trading/api/", POLL = 10_000, IDLE = 4 * 60_000, START = 10_000;
 const ICON = { market: "📈", races: "🐎", lb: "🏆", me: "👤" }, TABN = { market: "Market", races: "Races", lb: "Leaderboard", me: "Me" };
-const S = { token: A.store.get("ex.token", null), tab: A.store.get("ex.tab", "market"), sym: A.store.get("ex.sym", "SPUD"), view: "1h", lev: A.store.get("ex.lev", 5),
+const S = { token: A.store.get("ex.token", null), tab: A.store.get("ex.tab", "market"), sym: A.store.get("ex.sym2", "TAPWELL"), view: "1h", lev: A.store.get("ex.lev", 5),
   off: 0, k: null, h: null, syms: {}, news: [], race: null, me: null, season: null, lb: null, lbAt: 0, watchR: null, open: null, last: Date.now(), paused: false, timer: null, busy: false, anim: false, resultFor: null };
 
 /* ---------- api ---------- */
@@ -20,6 +20,7 @@ const now = () => Date.now() + S.off;
 const symOf = s => S.syms[s];
 const fmtP = (p, s) => p == null ? "–" : p.toFixed((symOf(s) || { dp: 2 }).dp);
 const pnlOf = (p, px) => p.dir * p.m * p.lev * (px - p.entry) / p.entry;
+const pc1 = v => { const r = Math.round(v * 1000) / 10; return (r === 0 ? 0 : r).toFixed(1); };
 const mins = ms => { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return `${m}:${String(s).padStart(2, "0")}`; };
 const ago = t => { const d = (now() - t) / 1000; return d < 60 ? "now" : d < 3600 ? Math.floor(d / 60) + "m" : d < 86400 ? Math.floor(d / 3600) + "h" : Math.floor(d / 86400) + "d"; };
 
@@ -50,7 +51,7 @@ function ingest(st) {
     if (m.full || !cur || o.from !== cur.from + cur.t.length) S.syms[o.s] = { ...o, t: o.t.slice() };
     else { cur.t.push(...o.t); cur.p = o.p; if (cur.t.length > 360) { cur.from += cur.t.length - 360; cur.t = cur.t.slice(-360); } if (cur.c && o.t.length) { const c = cur.c[cur.c.length - 1]; for (const v of o.t) { c[1] = Math.max(c[1], v); c[2] = Math.min(c[2], v); c[3] = v; } } }
   }
-  if (m.full) S.news = m.news; else if (m.news.length) { S.news = [...m.news.reverse(), ...S.news].slice(0, 12); for (const n of m.news) { toast(`📰 ${esc(n.text)}`, 3500); sfx(n.dir > 0 ? "coin" : "bad"); } }
+  if (m.full) S.news = m.news; else if (m.news.length) { S.news = [...m.news.reverse(), ...S.news].slice(0, 12); for (const n of m.news) { if (n.big) { toast(`🚨 <b>${esc(n.text)}</b>`, 7000); sfx("bell"); buzz([80, 60, 80]); } else if (n.teaser) { toast(`👀 ${esc(n.text)}`, 6000); sfx("tick"); } else { toast(`📰 ${esc(n.text)}`, 3500); sfx(n.dir > 0 ? "coin" : "bad"); } } }
   const lastK = S.k; S.k = m.k; S.h = m.h;
   // race finished since we last looked?
   const rc = st.race;
@@ -110,7 +111,7 @@ async function start() {
 }
 function shell() {
   const t = $("#tab"); if (!t) return;
-  if (S.tab === "market") t.innerHTML = `<div class="twocol"><div class="stack">
+  if (S.tab === "market") t.innerHTML = `<div id="brk"></div><div class="twocol"><div class="stack">
       <div class="syms" id="syms"></div>
       <div class="cbox"><canvas id="cv" aria-label="Live price chart"></canvas><div class="ctop"><div class="nm" id="cnm"></div><div class="seg"><button data-v="1h" aria-pressed="${S.view === "1h"}">1H</button><button data-v="24h" aria-pressed="${S.view === "24h"}">24H</button></div></div></div>
       <div class="panel"><div class="sec">Newsflash</div><div class="newsline" id="news"></div></div></div>
@@ -122,7 +123,7 @@ function shell() {
       <div class="summ" id="tsum"></div>
       <div class="lsb"><button class="btn up" id="bl">▲ Long</button><button class="btn down" id="bs">▼ Short</button></div></div>
       <div class="panel"><div class="sec">Your positions</div><div class="plist" id="pos"></div></div></div></div>`;
-  if (S.tab === "races") t.innerHTML = `<div class="twocol"><div class="panel glow race" id="race"></div><div class="stack"><div class="panel"><div class="sec">Your bets</div><div id="rbets"></div></div><div class="panel"><div class="sec">Last results</div><div class="results" id="res"></div></div>
+  if (S.tab === "races") t.innerHTML = `<div class="twocol"><div class="panel glow race" id="race"></div><div class="stack"><div class="panel"><div class="sec">Your bets</div><div id="rbets"></div></div><div class="panel"><div class="sec">All bets on this race</div><div id="allb"></div></div><div class="panel"><div class="sec">Last results</div><div class="results" id="res"></div></div>
       <div class="lesson">Every price has the bookie's margin built in, so random bets lose about 15% in the long run. To win you need to spot a horse whose odds are bigger than its real chance: read the form figures, the stars and whether it likes today's going.</div></div></div>`;
   if (S.tab === "lb") t.innerHTML = `<div class="panel" id="lbp"><p class="note">Loading the leaderboard…</p></div>`;
   if (S.tab === "me") t.innerHTML = `<div id="mep" class="stack"></div>`;
@@ -150,7 +151,7 @@ function update() {
 function header() {
   const me = S.me, h = $("#hd"); if (!me || !h) return;
   const ch = me.eq - START, rank = S.lb ? S.lb.rows.findIndex(r => r.name === me.name) + 1 : 0;
-  h.innerHTML = `<div class="xhead"><div class="who"><small>${esc(me.name)} · net worth</small><span class="eq ${me.eq >= START ? "up" : "down"}">${eur(me.eq)}</span><span class="chg ${ch >= 0 ? "up" : "down"}">${sgn(ch)} (${(ch / START * 100).toFixed(1)}%)</span></div>
+  h.innerHTML = `<div class="xhead"><div class="who"><small>${esc(me.name)} · net worth</small><span class="eq ${me.eq >= START ? "up" : "down"}">${eur(me.eq)}</span><span class="chg ${ch >= 0 ? "up" : "down"}">${sgn(ch)} (${pc1(ch / START)}%)</span></div>
     ${rank ? `<button class="rankb" id="rk" aria-label="Your rank">${rank === 1 ? "👑" : ""}<b>#${rank}</b><span>OF ${S.lb.players}</span></button>` : ""}</div>`;
   const rk = $("#rk"); if (rk) rk.onclick = () => $('#tabs [data-t="lb"]').click();
 }
@@ -159,17 +160,19 @@ function header() {
 function updMarket() {
   const sy = $("#syms"); if (!sy) return;
   sy.innerHTML = Object.values(S.syms).map(o => { const ch = o.d0 ? o.p / o.d0 - 1 : 0; return `<button class="sy" data-s="${o.s}" aria-pressed="${o.s === S.sym}"><b>$${o.s}</b><span class="px">${fmtP(o.p, o.s)}</span><span class="ch ${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "▲" : "▼"}${Math.abs(ch * 100).toFixed(1)}%</span></button>`; }).join("");
-  $$("#syms .sy").forEach(b => b.onclick = () => { S.sym = b.dataset.s; A.store.set("ex.sym", S.sym); sfx("click"); updMarket(); });
+  $$("#syms .sy").forEach(b => b.onclick = () => { S.sym = b.dataset.s; A.store.set("ex.sym2", S.sym); sfx("click"); updMarket(); });
   const o = symOf(S.sym); if (!o) return;
   const ch = o.d0 ? o.p / o.d0 - 1 : 0;
   $("#cnm").innerHTML = `$${o.s} · ${esc(o.what)} · ${esc(o.heat)}<b class="${ch >= 0 ? "up" : "down"}">${fmtP(o.p, o.s)}</b>`;
   $("#tsym").textContent = `Trade $${o.s}`;
-  $("#news").innerHTML = S.news.length ? S.news.map(n => `<div><time>${ago(n.t)}</time><span>${esc(n.text)}</span><b class="${n.dir > 0 ? "up" : "down"}">$${n.s} ${n.dir > 0 ? "▲" : "▼"}${(n.size * 100).toFixed(0)}%</b></div>`).join("") : `<div class="mut">Quiet day on the floor.</div>`;
+  $("#news").innerHTML = S.news.length ? S.news.map(n => `<div class="${n.big ? "big" : n.teaser ? "teaser" : ""}"><time>${ago(n.t)}</time><span>${esc(n.text)}</span><b class="${n.teaser ? "" : n.dir > 0 ? "up" : "down"}">$${n.s} ${n.teaser ? "👀" : (n.dir > 0 ? "▲" : "▼") + (n.size * 100).toFixed(0) + "%"}</b></div>`).join("") : `<div class="mut">Quiet day on the floor.</div>`;
+  const bk = S.news.find(n => (n.big && now() - n.t < 6 * 3600000) || (n.teaser && now() - n.t < 24 * 3600000)), br = $("#brk");
+  if (br) br.innerHTML = bk ? `<div class="breaking ${bk.teaser ? "rumour" : bk.dir > 0 ? "upb" : "downb"}"><span>${bk.teaser ? "👀 RUMOUR" : "🚨 BREAKING"} · ${ago(bk.t)}</span><b>${esc(bk.text.replace(/^(BREAKING|RUMOUR): /, ""))}</b>${bk.teaser ? "" : `<em>$${bk.s} ${bk.dir > 0 ? "▲" : "▼"}${(bk.size * 100).toFixed(0)}%</em>`}</div>` : "";
   const me = S.me;
   $("#cash").textContent = me ? `of ${eur(me.cash)}` : "";
   $("#pos").innerHTML = me && me.pos.length ? me.pos.map(p => { const px = symOf(p.s)?.p ?? p.px, v = pnlOf(p, px), pc = v / p.m;
     return `<div class="pp"><div><div class="t"><span class="${p.dir > 0 ? "up" : "down"}">${p.dir > 0 ? "LONG" : "SHORT"}</span> $${p.s} ${p.lev}x</div><div class="s">${eur(p.m)} at ${fmtP(p.entry, p.s)} · liq ${fmtP(p.liq, p.s)}</div></div>
-      <div class="v ${v >= 0 ? "up" : "down"}">${sgn(v)}<div class="s">${(pc * 100).toFixed(1)}%</div></div><button class="btn sm amber" data-c="${p.id}" style="grid-column:1/-1">Close position</button></div>`; }).join("") : `<div class="empty">No open positions. Pick a market and go long (you think it'll rise) or short (you think it'll fall).</div>`;
+      <div class="v ${v >= 0 ? "up" : "down"}">${sgn(v)}<div class="s">${pc1(pc)}%</div></div><button class="btn sm amber" data-c="${p.id}" style="grid-column:1/-1">Close position</button></div>`; }).join("") : `<div class="empty">No open positions. Pick a market and go long (you think it'll rise) or short (you think it'll fall).</div>`;
   $$("#pos [data-c]").forEach(b => b.onclick = () => closePos(b.dataset.c, b));
   ticketSumm(); draw();
 }
@@ -228,7 +231,17 @@ function updRaces() {
   if (!S.anim && (!box.dataset.r || +box.dataset.r !== S.race.card.r)) buildCard();
   const me = S.me, rb = $("#rbets");
   if (rb) { const bets = me ? me.bets : []; rb.innerHTML = bets.length ? `<div class="mybets">${bets.map(b => { const c = b.r === S.race.card.r ? S.race.card.H[b.h] : null; return `<span>${eur(b.s)} on ${c ? esc(c.n) : "#" + (b.h + 1)} @ ${b.odds}</span>`; }).join("")}</div>` : `<div class="empty">No bets on this race yet. Tap a horse.</div>`; }
-  results(); countdown();
+  allBets(); results(); countdown();
+}
+function allBets() {
+  const el = $("#allb"); if (!el || !S.race) return;
+  const all = S.race.all || [], c = S.race.card, pot = all.reduce((a, b) => a + b.s, 0);
+  if (!all.length) { el.innerHTML = `<div class="empty">Nobody's bet on this race yet. Be first.</div>`; return; }
+  const by = c.H.map(h => ({ h, s: all.filter(b => b.h === h.i).reduce((a, b) => a + b.s, 0), n: all.filter(b => b.h === h.i).length })).filter(x => x.s).sort((a, b) => b.s - a.s);
+  const top = by[0].s;
+  el.innerHTML = `<p class="note" style="margin-bottom:8px">${all.length} bet${all.length === 1 ? "" : "s"} · <b style="color:var(--ink)">${eur(pot)}</b> in the pot</p>
+    <div class="money">${by.map(x => `<div><span><span style="color:${x.h.silk}">●</span> ${esc(x.h.n)}</span><i style="width:${x.s / top * 100}%;background:${x.h.silk}"></i><b>${eur(x.s)}</b></div>`).join("")}</div>
+    <div class="who">${all.slice().reverse().map(b => `<div><span>${esc(b.n)}${S.me && b.n === S.me.name ? " (you)" : ""}</span><span><span style="color:${c.H[b.h].silk}">●</span> ${esc(c.H[b.h].n)}</span><b>${eur(b.s)}</b></div>`).join("")}</div>`;
 }
 function results() {
   const rs = $("#res"); if (rs && S.race) rs.innerHTML = S.race.last.filter(l => !(S.anim && l.r === S.animR)).map(l => `<div><time>${new Date(l.start).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" })}</time><span><span style="color:${l.silk}">●</span> <b>${esc(l.winner)}</b></span><span class="mono" style="color:var(--amber)">${l.odds}</span></div>`).join("");
@@ -254,7 +267,7 @@ function openBet(i) {
     <p class="note">€${stake} on ${esc(h.n)} at ${h.odds} returns <b style="color:var(--ink)">${eur(stake * dec(h.odds))}</b> if it wins.</p><button class="btn wide" id="pb">Place bet ▸</button></div>`;
     $$("[data-b]", slot).forEach(b => b.onclick = () => { stake = +b.dataset.b; A.store.set("ex.bet", stake); sfx("click"); paint(); });
     $("#pb").onclick = async () => { if (S.busy) return; S.busy = true; $("#pb").disabled = true;
-      try { const r = await api("bet", { r: c.r, h: i, stake }); S.me = r.me; sfx("coin"); toast(`Bet placed: €${stake} on ${esc(h.n)} at ${h.odds}`); S.open = null; $$(".betslot").forEach(x => x.innerHTML = ""); $$(".rn").forEach(b => b.setAttribute("aria-expanded", "false")); update(); }
+      try { const r = await api("bet", { r: c.r, h: i, stake }); S.me = r.me; if (S.race.card.r === c.r) (S.race.all ||= []).push({ n: r.me.name, h: i, s: stake, t: now() }); sfx("coin"); toast(`Bet placed: €${stake} on ${esc(h.n)} at ${h.odds}`); S.open = null; $$(".betslot").forEach(x => x.innerHTML = ""); $$(".rn").forEach(b => b.setAttribute("aria-expanded", "false")); update(); }
       catch (e) { toast(esc(e.message)); sfx("bad"); const pb = $("#pb"); if (pb) pb.disabled = false; }
       S.busy = false; }; };
   paint();
@@ -301,14 +314,13 @@ setInterval(() => { if (S.me && !document.hidden && !S.paused && (S.tab === "lb"
 function lbRow(r, i) {
   const ch = r.eq - START, me = S.me && r.name === S.me.name;
   const badges = [r.liqs ? `💥${r.liqs}` : "", r.bk ? `💸${r.bk}` : "", r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "", r.races ? `${r.races} bet${r.races === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
-  return `<div class="lr ${me ? "me" : ""}"><span class="pos">${i + 1}</span><div><div class="nm">${esc(r.name)}${me ? " (you)" : ""}</div><div class="bd">${badges || "Hasn't traded yet"}</div></div><div class="v">${eur(r.eq)}<small class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : ""}${(ch / START * 100).toFixed(1)}%</small></div></div>`;
+  return `<div class="lr ${me ? "me" : ""}"><span class="pos">${i + 1}</span><div><div class="nm">${esc(r.name)}${me ? " (you)" : ""}</div><div class="bd">${badges || "Hasn't traded yet"}</div></div><div class="v">${eur(r.eq)}<small class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : ""}${pc1(ch / START)}%</small></div></div>`;
 }
 function updLb() {
   const p = $("#lbp"); if (!p || !S.lb) return; const lb = S.lb;
   const left = lb.season.ends - now(), days = Math.ceil(left / 86400000);
   p.innerHTML = `<div class="rhead"><div><span class="eyebrow">${lb.players} player${lb.players === 1 ? "" : "s"} · updates every minute</span><h2 style="font:400 24px var(--display);color:var(--g)">${esc(lb.season.label)} season</h2></div><div class="cd">${days}d<small>UNTIL RESET</small></div></div>
     <div class="lb" style="margin-top:12px">${lb.rows.map(lbRow).join("") || `<div class="empty">Nobody here yet.</div>`}</div>
-    <p class="note" style="margin-top:12px">💥 liquidations · 💸 bankruptcies. Net worth counts cash, open positions at today's price, and bets waiting on a race.</p>
     ${lb.hof && lb.hof.length ? `<div class="sec" style="margin-top:18px">Hall of fame</div>${lb.hof.map(h => `<div class="lr"><span class="pos">🏆</span><div><div class="nm">${esc(h.label)}</div><div class="bd">${h.top.map((r, i) => `${["🥇", "🥈", "🥉"][i]} ${esc(r.name)} ${eur(r.eq)}`).join(" · ")}</div></div><span></span></div>`).join("")}` : ""}`;
 }
 

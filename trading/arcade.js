@@ -13,7 +13,7 @@ const A = (() => {
   const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const eur = (n, dp = 0) => (n < 0 ? "−" : "") + "€" + Math.abs(n).toLocaleString("en-IE", { minimumFractionDigits: dp, maximumFractionDigits: dp });
-  const sgn = (n, dp = 0) => (n > 0 ? "+" : n < 0 ? "−" : "") + "€" + Math.abs(n).toLocaleString("en-IE", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const sgn = (n, dp = 0) => { n = Math.round(n * 10 ** dp) / 10 ** dp; return (n > 0 ? "+" : n < 0 ? "−" : "") + "€" + Math.abs(n).toLocaleString("en-IE", { minimumFractionDigits: dp, maximumFractionDigits: dp }); };
   const num = (n, dp = 0) => Number(n).toLocaleString("en-IE", { minimumFractionDigits: dp, maximumFractionDigits: dp });
   const pct = (n, dp = 0) => (n * 100).toFixed(dp) + "%";
   const wait = ms => new Promise(r => setTimeout(r, ms));
