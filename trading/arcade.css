@@ -41,6 +41,9 @@ p{margin:0}
 .ibtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:40px;height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font:700 13px var(--body);text-decoration:none}
 .ibtn svg{width:18px;height:18px}
 .ibtn:active{transform:scale(.95)}
+.ibtn.studyb{background:#7b5cff;border-color:#9479ff;color:#fff;box-shadow:0 0 16px rgba(123,92,255,.45);font-size:14px}
+.ibtn.studyb .sm{display:none}
+@media (max-width:520px){.ibtn.studyb .lg{display:none}.ibtn.studyb .sm{display:inline}.ibtn.studyb{padding:0 12px 0 10px;gap:5px}.bart{font-size:10px;letter-spacing:1px}.bar .ibtn span:not(.sm){font-size:12px}}
 
 /* ticker tape */
 .tape{position:relative;z-index:1;overflow:hidden;border-block:1px solid var(--line);background:#070a10;white-space:nowrap;font:700 13px var(--mono);height:34px;display:flex;align-items:center}

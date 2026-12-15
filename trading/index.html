@@ -55,7 +55,7 @@ const GAMES = [
 const TOOLS = [
   { slug: "compound", name: "Compound growth simulator", ic: "🌱", col: "--up", tag: "Invest weekly through college, then monthly after. See typical, bad-luck and good-luck outcomes." },
 ];
-document.getElementById("barr").innerHTML = A.muteBtn();
+document.getElementById("barr").innerHTML = A.studyBtn() + A.muteBtn();
 document.getElementById("cabs").innerHTML = GAMES.map(g => { const b = A.store.get("best." + g.slug, null);
   return `<a class="cab" href="/trading/${g.slug}/" style="--g:var(${g.col});--g2:var(${g.col}2)"><span class="ic" aria-hidden="true">${g.ic}</span><h3>${A.esc(g.name)}</h3><p class="tag">${A.esc(g.tag)}</p><p class="why">${A.esc(g.why)}</p>
     <div class="ft"><span>${g.len}</span>${b != null ? `<span class="best">Best <b>${A.esc(g.fmt(b))}</b></span>` : ""}<span class="play">PLAY ▸</span></div></a>`; }).join("");

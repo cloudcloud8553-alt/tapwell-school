@@ -67,9 +67,10 @@ const A = (() => {
   };
   function muteBtn() { return `<button class="ibtn" data-mute aria-label="${muted ? "Sound off" : "Sound on"}" title="Sound">${muted ? ICON.off : ICON.on}</button>`; }
   document.addEventListener("click", e => { const b = e.target.closest("[data-mute]"); if (!b) return; muted = !muted; store.set("muted", muted); $$("[data-mute]").forEach(x => { x.innerHTML = muted ? ICON.off : ICON.on; x.setAttribute("aria-label", muted ? "Sound off" : "Sound on"); }); if (!muted) sfx("click"); });
+  const studyBtn = () => `<a class="ibtn studyb" href="/" aria-label="Back to the study library">📚<span class="lg">Study library</span><span class="sm">Study</span></a>`;
   // top bar for a game page
   function bar(title) {
-    return `<div class="bar"><a class="ibtn" href="/trading/" aria-label="Back to the trading floor">${ICON.back}<span>Floor</span></a><span class="eyebrow" style="text-align:center">${esc(title)}</span><div class="barr">${muteBtn()}</div></div>`;
+    return `<div class="bar"><a class="ibtn" href="/trading/" aria-label="Back to the trading floor">${ICON.back}<span>Floor</span></a><span class="eyebrow bart" style="text-align:center">${esc(title)}</span><div class="barr">${studyBtn()}${muteBtn()}</div></div>`;
   }
 
   let tt = null;
@@ -87,5 +88,5 @@ const A = (() => {
   function countUp(el, to, fmt = v => num(v), ms = 800) {
     if (!el) return; const t0 = performance.now(); (function f(t) { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(to * e); if (k < 1) requestAnimationFrame(f); else el.textContent = fmt(to); })(t0);
   }
-  return { $, $$, R, rnd, pick, shuffle, clamp, gauss, esc, eur, sgn, num, pct, wait, store, best, sfx, buzz, bar, muteBtn, toast, shake, flash, confetti, countUp, get muted() { return muted; } };
+  return { $, $$, R, rnd, pick, shuffle, clamp, gauss, esc, eur, sgn, num, pct, wait, store, best, sfx, buzz, bar, muteBtn, studyBtn, toast, shake, flash, confetti, countUp, get muted() { return muted; } };
 })();
