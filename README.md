@@ -30,7 +30,7 @@ Set `SITE_PASSWORD` under Netlify → Site configuration → Environment variabl
 
 ## Trading library
 
-`/trading/` is a separate library of finance simulators. The password `TRADING` (any case) opens only `/trading/`; the class password opens everything, and the study home has a small "Trading" link at the bottom left. To change it, set `TRADING_PASSWORD` in Netlify's environment variables.
+`/trading/` (the trading floor, Exchange, poker and practice games) is **public**: the gate lets it through without a password. Only the study library needs the class password. The old `TRADING` password still works but isn't needed. The study home banner links to the Exchange, and every trading page has a Study library button. New Exchange accounts are limited to 3 per network per day (IP stored only as a hash).
 
 The trading floor is led by **Tapwell Exchange** (`trading/exchange/`), the live class game, with five practice games underneath. Shared look and helpers live in `trading/arcade.css` and `trading/arcade.js` (sound effects, mute, best scores in localStorage under `arc.`, toasts, confetti).
 
@@ -43,6 +43,14 @@ The trading floor is led by **Tapwell Exchange** (`trading/exchange/`), the live
 - **Seasons:** Autumn (1 Sep to 15 Jan) and Spring (16 Jan to 31 Aug). Players reset to €10,000 on their first visit of a new season; the last leaderboard snapshot becomes the hall of fame.
 - **Requests:** the page polls `state` every 10 s only while visible, and pauses after 4 idle minutes. Netlify's free plan pauses the whole site when credits run out, so keep an eye on usage in the Netlify dashboard.
 - **Local testing:** `@netlify/blobs` is the only dependency (`npm install`). The function exports `useStore(store)` so a test harness can swap in its own store with `get/set/del/keys`.
+
+### Poker room (live)
+
+- `trading/poker/` (page) and `netlify/functions/lib/poker.mjs` (rules engine, pure functions, tested). Routes `poker/tables`, `poker/table?id=`, `poker/join`, `poker/act`, `poker/leave`, `poker/back` in `exchange.mjs`; tables stored as `pk/<id>`.
+- No-limit Texas Hold'em, 3 tables × 6 seats, blinds €10/€20, buy-in €1,000–€5,000 from the Exchange wallet (chips go back on leaving and count towards net worth). A hand deals only with 3+ eligible players.
+- Rules: BB option, minimum raise = last full raise, short all-ins don't reopen betting, side pots, split pots (odd chip to first winner left of the button), 25 s to act (auto check/fold; two timeouts = sitting out; kicked and cashed out after 10 minutes sat out).
+- Shuffle: `crypto.randomInt` Fisher–Yates per hand. Players only receive their own hole cards, plus live hands at showdown. Tested: 300,000 deals match textbook 7-card hand frequencies; 20,000 random bot hands with no chips created or lost.
+- The page polls every 1.5 s during a hand and 3 s otherwise, only while visible.
 
 ### Practice games (no money)
 

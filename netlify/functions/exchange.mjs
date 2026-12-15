@@ -2,8 +2,9 @@
 // Lives at /trading/api/*, behind the site's password gate. Data is kept in Netlify Blobs (store "exchange").
 // The market and race results come from a secret seed in the store, so the page can't predict them.
 import { getStore } from "@netlify/blobs";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, randomInt } from "node:crypto";
 import * as E from "./lib/engine.mjs";
+import * as P from "./lib/poker.mjs";
 
 export const config = { path: "/trading/api/*" };
 
@@ -109,6 +110,40 @@ async function raceView(now) {
   return { card: E.publicCard(c), closes: c.start - E.BET_CLOSE_MS, last, all };
 }
 
+/* ---------- poker tables ---------- */
+const rand = n => randomInt(n); // cryptographically secure
+const TBC = new Map();
+async function readTable(id) { const r = await S().get(`pk/${id}`); const meta = P.TABLES.find(t => t.id === id); return { T: r ? r.data : P.newTable(id, meta.name), etag: r ? r.etag : null }; }
+async function tableCached(id) { const c = TBC.get(id); if (c && Date.now() - c.t < 1500) return c.T; const { T } = await readTable(id); TBC.set(id, { t: Date.now(), T }); return T; }
+// change a table safely: re-read and retry if someone else changed it at the same moment. fn returns a value, or { error }.
+async function withTable(id, now, fn, { saveIfTicked = true } = {}) {
+  for (let i = 0; i < 8; i++) {
+    const { T, etag } = await readTable(id);
+    const tk = P.tick(T, now, rand);
+    const out = fn ? await fn(T) : null;
+    if (out && out.error) { if (tk.changed && saveIfTicked) await save(T, etag, tk); return out; }
+    const dirty = tk.changed || (out && out.dirty);
+    if (!dirty) { TBC.set(id, { t: Date.now(), T }); return out || {}; }
+    if (await save(T, etag, tk)) { TBC.set(id, { t: Date.now(), T }); return out || {}; }
+  }
+  return { error: "The table is busy, try again." };
+}
+async function save(T, etag, tk) {
+  const w = await S().set(`pk/${T.id}`, T, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
+  if (w.modified === false) return false;
+  for (const p of tk.payouts) await credit(p.key, p.amt, `Cashed out €${p.amt} from ${T.name}`);
+  return true;
+}
+// pay chips back into a player's wallet (retrying if their record is busy)
+async function credit(key, amt, text) {
+  for (let i = 0; i < 8; i++) {
+    const r = await loadUser(key); if (!r) return; const u = r.data;
+    u.cash = Math.round((u.cash + amt) * 100) / 100; u.atTable = null; hist(u, { type: "poker", text, amt });
+    if (await saveUser(u, r.etag)) return;
+  }
+}
+const pokerChips = async u => u.atTable ? P.chipsOf(await tableCached(u.atTable), u.key) : 0;
+
 /* ---------- users ---------- */
 const keyOf = n => String(n).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 async function pinHash(pin, salt) { const { pepper } = await secret(); return createHash("sha256").update(`${salt}:${pin}:${pepper}`).digest("hex"); }
@@ -122,6 +157,7 @@ async function settle(u, now, hNow) {
   let ch = false; const sea = E.seasonOf(now), k = E.tickAt(now);
   if ((u.v || 1) < 2) { fresh(u, sea.id); u.v = 2; hist(u, { type: "season", text: "The Exchange relaunched with new markets: $TUS, $PINT, $TAPWELL and $STUDY. Everyone's back to €10,000." }); return true; }
   if (u.season !== sea.id) { (u.past ||= []).push({ season: u.season, eq: Math.round(await equity(u, now, hNow, true)) }); fresh(u, sea.id); hist(u, { type: "season", text: `New season: ${sea.label}. Everyone's back to €${E.START_CASH.toLocaleString("en-IE")}.` }); return true; }
+  if (u.atTable && now - (u.atSince || 0) > 20000) { const T = await tableCached(u.atTable); if (!T.seats.some(x => x && x.key === u.key)) { u.atTable = null; ch = true; } }
   for (const p of u.pos.slice()) {
     const si = E.SYMS.findIndex(s => s.s === p.s), kx = await firstCross(si, p.chk ?? p.t0, k, p.liq, p.dir, hNow);
     if (kx != null) { u.pos = u.pos.filter(q => q !== p); u.stats.liqs++; hist(u, { type: "liq", text: `Liquidated: ${p.dir > 0 ? "long" : "short"} $${p.s} ${p.lev}x`, amt: -(p.m + p.fee), at: E.tickTime(kx) }); ch = true; }
@@ -141,12 +177,13 @@ async function equity(u, now, hNow, noSettle) {
   const k = E.tickAt(now); let eq = u.cash;
   for (const p of u.pos) { const { pnl } = await posValue(p, hNow, k); eq += Math.max(0, p.m + pnl); }
   for (const b of u.bets) eq += b.s;
+  eq += await pokerChips(u);
   return eq;
 }
 async function meView(u, now, hNow) {
   const k = E.tickAt(now), pos = [];
   for (const p of u.pos) { const { px, pnl } = await posValue(p, hNow, k); pos.push({ ...p, px, pnl }); }
-  return { name: u.name, cash: u.cash, eq: await equity(u, now, hNow), pos, bets: u.bets, hist: u.hist.slice(0, 25), stats: u.stats, bk: u.bk, past: u.past || [] };
+  return { name: u.name, cash: u.cash, eq: await equity(u, now, hNow), pos, bets: u.bets, hist: u.hist.slice(0, 25), stats: u.stats, bk: u.bk, past: u.past || [], atTable: u.atTable || null, chips: await pokerChips(u) };
 }
 
 /* ---------- http ---------- */
@@ -168,7 +205,7 @@ async function mutate(req, now, hNow, fn) {
   return bad("Busy, try that again.", 409);
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   const url = new URL(req.url), route = url.pathname.replace(/^\/trading\/api\/?/, "").replace(/\/$/, "");
   const now = Date.now();
   let body = {};
@@ -189,6 +226,11 @@ export default async function handler(req) {
       const name = String(body.name || "").trim().replace(/\s+/g, " "), pin = String(body.pin || ""), key = keyOf(name);
       if (!/^[\p{L}0-9 _.'-]{2,16}$/u.test(name) || key.length < 2) return bad("Names are 2–16 letters or numbers.");
       if (!/^\d{4}$/.test(pin)) return bad("Your PIN is 4 digits.");
+      // the games are public now: at most 3 new accounts per network per day (the address is stored only as a hash)
+      const ip = context?.ip || req.headers.get("x-nf-client-connection-ip");
+      if (ip) { const { pepper } = await secret(), ik = `ip/${createHash("sha256").update(ip + pepper).digest("hex").slice(0, 20)}/${Math.floor(now / 86400000)}`, c = await S().get(ik);
+        if ((c?.data?.n || 0) >= 3) return bad("Too many new accounts from this network today. Log in to an existing one.", 429);
+        await S().set(ik, { n: (c?.data?.n || 0) + 1 }); }
       const salt = randomBytes(8).toString("hex"), token = randomUUID();
       const u = { v: 2, key, name, pin: { salt, h: await pinHash(pin, salt) }, created: now, tokens: [token], hist: [], fails: 0, lock: 0 };
       fresh(u, season.id); hist(u, { type: "join", text: `Welcome to the Exchange. Here's €${E.START_CASH.toLocaleString("en-IE")} to start.` });
@@ -256,13 +298,64 @@ export default async function handler(req) {
     });
 
     if (route === "bankrupt") return mutate(req, now, hNow, async u => {
-      if (u.pos.length || u.bets.length) return bad("Close your positions and wait for your bets to finish first.");
+      if (u.pos.length || u.bets.length || u.atTable) return bad("Close your positions, leave any poker table and wait for your bets to finish first.");
       if (u.cash >= 500) return bad("You've still got money. Bankruptcy is for €500 or less.");
       if (now - (u.bk.last || 0) < 86400000) return bad("One bailout a day. Come back tomorrow.");
       u.cash = 2000; u.bk = { n: (u.bk.n || 0) + 1, last: now };
       hist(u, { type: "bankrupt", text: "Declared bankruptcy. The Exchange lends you €2,000. Everyone can see the 💸.", amt: 2000 });
       return {};
     });
+
+    if (route === "poker/tables") {
+      const out = [];
+      for (const t of P.TABLES) { const r = await withTable(t.id, now, null); const T = await tableCached(t.id);
+        out.push({ id: t.id, name: t.name, sb: T.sb, bb: T.bb, seats: T.seats.map(x => x ? { name: x.name, stack: x.stack } : null), playing: !!(T.hand && !T.hand.ended), handNo: T.handNo }); }
+      const a = await auth(req);
+      return json({ now, tables: out, min: P.MIN_BUY, max: P.MAX_BUY, cash: a ? a.u.cash : null, atTable: a ? a.u.atTable || null : null });
+    }
+    if (route === "poker/table") {
+      const id = url.searchParams.get("id"); if (!P.TABLES.some(t => t.id === id)) return bad("No such table.", 404);
+      const a = await auth(req); let T;
+      await withTable(id, now, t => { T = t; return null; });
+      return json({ now, table: P.view(T, a ? a.u.key : null, now), cash: a ? a.u.cash : null });
+    }
+    if (route === "poker/join") {
+      const id = body.id, buy = Math.round(+body.buyin);
+      if (!P.TABLES.some(t => t.id === id)) return bad("No such table.", 404);
+      if (!(buy >= P.MIN_BUY && buy <= P.MAX_BUY)) return bad(`Buy in for €${P.MIN_BUY.toLocaleString("en-IE")} to €${P.MAX_BUY.toLocaleString("en-IE")}.`);
+      const r1 = await mutate(req, now, hNow, async u => {
+        if (u.atTable) return bad("You're already sitting at a table. Leave it first.");
+        if (buy > u.cash) return bad("Not enough cash in your wallet for that buy-in.");
+        u.cash = Math.round((u.cash - buy) * 100) / 100; u.atTable = id; u.atSince = now; hist(u, { type: "poker", text: `Sat down at ${P.TABLES.find(t => t.id === id).name} with €${buy}`, amt: -buy });
+        return {};
+      });
+      if (r1.status !== 200) return r1;
+      const a = await auth(req), key = a.u.key, name = a.u.name;
+      const out = await withTable(id, now, T => {
+        if (T.seats.some(x => x && x.key === key)) return { error: "You're already at this table." };
+        let i = Number.isInteger(body.seat) && body.seat >= 0 && body.seat < P.SEATS && !T.seats[body.seat] ? body.seat : T.seats.findIndex(x => !x);
+        if (i < 0) return { error: "That table's full." };
+        T.seats[i] = { key, name, stack: buy, joined: now, timeouts: 0 }; T.log.unshift({ t: now, text: `${name} sits down with €${buy}` });
+        if (!T.hand || T.hand.ended) T.next = Math.max(T.next, now + 2500);
+        return { dirty: true, seat: i };
+      });
+      if (out.error) { await credit(key, buy, `Buy-in refunded: ${out.error}`); return bad(out.error, 409); }
+      return json({ ok: true, seat: out.seat });
+    }
+    if (route === "poker/act" || route === "poker/leave" || route === "poker/back") {
+      const a = await auth(req); if (!a) return bad("Please log in again.", 401);
+      const id = body.id, key = a.u.key; if (!P.TABLES.some(t => t.id === id)) return bad("No such table.", 404);
+      let cash = 0;
+      const out = await withTable(id, now, T => {
+        const i = T.seats.findIndex(x => x && x.key === key); if (i < 0) return { error: "You're not at this table." };
+        if (route === "poker/act") { T.seats[i].timeouts = 0; const e = P.act(T, i, body.action, body.to, now); return e ? { error: e } : { dirty: true }; }
+        if (route === "poker/back") { T.seats[i].sitOut = false; T.seats[i].timeouts = 0; return { dirty: true }; }
+        const { amt } = P.leave(T, key, now); cash = amt; return { dirty: true };
+      });
+      if (out.error) return bad(out.error, 409);
+      if (route === "poker/leave") await credit(key, cash, `Left the table with €${cash}`);
+      return json({ ok: true, cashed: route === "poker/leave" ? cash : undefined });
+    }
 
     if (route === "leaderboard") {
       const key = `lb/${season.id}`, snap = await S().get(key);

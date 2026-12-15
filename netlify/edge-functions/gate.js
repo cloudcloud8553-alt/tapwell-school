@@ -1,7 +1,7 @@
 // Shared-password gate for study.tapwell.ie.
 // Set SITE_PASSWORD in Netlify → Site configuration → Environment variables.
 // Changing the password logs everyone out (the cookie is a hash of it).
-// A second password (TRADING_PASSWORD, default "TRADING", any case) opens only /trading/.
+// A second password (TRADING_PASSWORD, default "TRADING", any case) still works but is no longer needed: /trading/ is public.
 const COOKIE = "ts_auth";
 const TCOOKIE = "ts_trade";
 const DAYS = 120;
@@ -88,6 +88,7 @@ export default async (req, context) => {
     return new Response(null, { status: 303, headers: h });
   }
   if (has) return context.next();
+  if (isTrading) return context.next(); // the trading floor and games are public; only the study library needs the password
   if (hasTrade) return isTrading ? context.next() : Response.redirect(new URL("/trading/", url), 302); // trading password only opens /trading/
   return page(false);
 };

@@ -137,3 +137,6 @@ footer.fine{margin:36px 0 0;font-size:13px;color:var(--dim);text-align:center}
 .live .lead3 b{font-family:var(--mono);color:var(--amber)}
 .live .btn{justify-self:start;margin-top:4px}
 @media (hover:hover){.live:hover{border-color:var(--amber)}}
+.live.poker{border-color:rgba(31,226,138,.55);background:radial-gradient(500px 220px at 100% 0,rgba(31,226,138,.2),transparent 70%),linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 0 40px rgba(31,226,138,.1)}
+.live.poker h2{color:var(--up)}
+@media (hover:hover){.live.poker:hover{border-color:var(--up)}}

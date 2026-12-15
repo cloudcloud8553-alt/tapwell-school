@@ -105,8 +105,8 @@ async function authScreen(mode = "join") {
 /* ---------- shell ---------- */
 async function start() {
   S.k = null; S.syms = {};
-  app.innerHTML = `<div id="paused"></div>` + A.bar("Tapwell Exchange") + `<div id="hd"></div><nav class="tabs" id="tabs" role="tablist">${Object.keys(TABN).map(t => `<button role="tab" data-t="${t}" aria-selected="${t === S.tab}"><span>${ICON[t]}</span>${TABN[t]}</button>`).join("")}</nav><main id="tab" class="stack"></main>`;
-  $$("#tabs button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; A.store.set("ex.tab", S.tab); $$("#tabs button").forEach(x => x.setAttribute("aria-selected", x === b)); sfx("click"); S.anim = false; shell(); update(); if (S.tab === "lb") loadLb(true); scrollTo(0, 0); });
+  app.innerHTML = `<div id="paused"></div>` + A.bar("Tapwell Exchange") + `<div id="hd"></div><nav class="tabs" id="tabs" role="tablist">${Object.keys(TABN).map(t => `<button role="tab" data-t="${t}" aria-selected="${t === S.tab}"><span>${ICON[t]}</span>${TABN[t]}</button>`).join("")}<a href="/trading/poker/" class="tablink"><span>🃏</span>Poker</a></nav><main id="tab" class="stack"></main>`;
+  $$("#tabs button[data-t]").forEach(b => b.onclick = () => { S.tab = b.dataset.t; A.store.set("ex.tab", S.tab); $$("#tabs button").forEach(x => x.setAttribute("aria-selected", x === b)); sfx("click"); S.anim = false; shell(); update(); if (S.tab === "lb") loadLb(true); scrollTo(0, 0); });
   await poll(true); shell(); update(); loadLb(true);
 }
 function shell() {
@@ -286,21 +286,42 @@ async function raceFinished(res) {
   const won = mine.filter(b => b.h === res.order[0]).reduce((a, b) => a + b.s * dec(b.odds), 0), lost = mine.filter(b => b.h !== res.order[0]).reduce((a, b) => a + b.s, 0);
   if (S.tab !== "races") { if (S.me && S.me.bets.some(b => b.r === res.r)) toast(`🏇 ${esc(res.winner)} won the ${esc(res.name.split(" · ")[1] || "race")}`); return; }
   S.anim = true; S.animR = res.r; const box = $("#race"); if (!box) { S.anim = false; return; }
-  const H = res.H.map((h, i) => ({ ...h, i })), order = res.order, T = 9000, fin = new Map(order.map((i, k) => [i, T * (1 + k * 0.035 + Math.random() * 0.012)])), wig = H.map(() => [0.02 + Math.random() * 0.05, 1.5 + Math.random() * 2, Math.random() * 6]);
+  const H = res.H.map((h, i) => ({ ...h, i })), order = res.order, T = 11000;
+  // each horse's finishing time follows the real result; a bit of wobble gives lead changes on the way
+  const fin = new Map(order.map((i, k) => [i, T * (1 + k * 0.05 + Math.random() * 0.012)]));
+  const wig = H.map(() => [0.03 + Math.random() * 0.06, 1.2 + Math.random() * 2.2, Math.random() * 6]);
+  const photo = fin.get(order[1]) - fin.get(order[0]) < T * 0.04;
   box.dataset.r = "";
-  box.innerHTML = `<div class="rhead"><div><span class="eyebrow">Live from Ballybrit</span><h2>${esc(res.name)}</h2></div></div><div class="track" id="trk">${H.map(h => `<div class="lane"><div class="runner" id="ru${h.i}"><span class="silk" style="background:${h.silk}">${h.i + 1}</span><span class="nm">${esc(h.n)}</span></div></div>`).join("")}</div><div class="panel comm" id="comm">And they're off at Ballybrit!</div>`;
+  box.innerHTML = `<div class="rhead"><div><span class="eyebrow"><span class="livedot">●</span> Live from Ballybrit</span><h2>${esc(res.name)}</h2></div><div class="cd" id="rt">0.0<small>SECONDS</small></div></div>
+    <div class="rtrack" id="trk">${H.map(h => `<div class="rl" id="rl${h.i}"><div class="rlab"><span class="silk" style="background:${h.silk}">${h.i + 1}</span><span class="rnm">${esc(h.n)}</span><span class="place" id="pl${h.i}"></span></div>
+      <div class="rrun"><div class="rgrass"></div><div class="fline"></div><div class="rhorse" id="rh${h.i}"><span class="hs">🏇</span><span class="nb" style="background:${h.silk}">${h.i + 1}</span></div></div></div>`).join("")}</div>
+    <div class="rpos" id="rpos"></div>
+    <div class="panel comm" id="comm">And they're off at Ballybrit!</div>`;
   sfx("bell");
-  const trk = $("#trk"), lanes = H.map(h => $("#ru" + h.i)), t0 = performance.now(); let stage = 0;
+  const trk = $("#trk"), t0 = performance.now(), placed = []; let stage = 0;
+  trk.classList.add("running");
   const posAt = (i, t) => { const k = Math.min(1, t / fin.get(i)), [a, f, ph] = wig[i]; return clamp(k + a * Math.sin(k * f * Math.PI + ph) * k * (1 - k) * 2.2, 0, 1); };
-  await new Promise(done => { (function fr(nw) { const t = nw - t0; const P = H.map(h => posAt(h.i, t)); lanes.forEach((l, i) => { const Wd = Math.max(40, l.parentElement.clientWidth - l.offsetWidth + 2); l.style.transform = `translateX(${P[i] * Wd}px)`; });
-    const rk = H.map((h, i) => [i, P[i]]).sort((a, b) => b[1] - a[1]), L = H[rk[0][0]].n, C = H[rk[1][0]].n, s = t > T * .85 ? 4 : t > T * .6 ? 3 : t > T * .35 ? 2 : t > T * .1 ? 1 : 0;
-    if (s !== stage) { stage = s; $("#comm").textContent = [, `${L} leads them round the turn.`, `${C} making ground on the outside!`, `Into the dip, ${L} from ${C}!`, `Final furlong! ${L} and ${C}!`][s]; if (s >= 3) sfx("tick"); }
-    if (t < T * 1.22 && $("#trk")) requestAnimationFrame(fr); else done(); })(t0); });
+  await new Promise(done => { (function fr(nw) {
+    if (!$("#trk")) return done();
+    const t = nw - t0, P = H.map(h => posAt(h.i, t));
+    H.forEach((h, j) => { const el = $("#rh" + h.i); if (!el) return; const run = el.parentElement, maxX = run.clientWidth - el.offsetWidth - 6;
+      el.style.transform = `translateX(${P[j] * maxX}px)`;
+      if (P[j] >= 1 && !placed.includes(h.i)) { placed.push(h.i); const k = placed.length; const lab = $("#pl" + h.i); lab.textContent = ["🥇 1st", "🥈 2nd", "🥉 3rd"][k - 1] || `${k}th`; lab.className = "place p" + k;
+        $("#rl" + h.i).classList.add(k === 1 ? "win" : "placed"); el.classList.add("done");
+        if (k === 1) { sfx("bell"); $("#comm").innerHTML = photo ? `📸 Photo finish... it's <b>${esc(h.n)}</b> by a nose!` : `🏆 <b>${esc(h.n)}</b> wins it at Ballybrit!`; } else if (k <= 3) sfx("tick"); }
+    });
+    const rk = H.map((h, j) => [h, P[j], placed.indexOf(h.i)]).sort((a, b) => (a[2] >= 0 && b[2] >= 0) ? a[2] - b[2] : a[2] >= 0 ? -1 : b[2] >= 0 ? 1 : b[1] - a[1]);
+    $("#rpos").innerHTML = rk.map((x, k) => `<span class="${k === 0 ? "lead" : ""}"><b>${k + 1}</b> <i style="background:${x[0].silk}"></i>${esc(x[0].n)}</span>`).join("");
+    $("#rt").innerHTML = `${Math.min(t, fin.get(order[0])) / 1000 < 10 ? "" : ""}${(Math.min(t, fin.get(order[0])) / 1000).toFixed(1)}<small>SECONDS</small>`;
+    if (!placed.length) { const L = rk[0][0].n, C = rk[1][0].n, st = t > T * .8 ? 4 : t > T * .6 ? 3 : t > T * .38 ? 2 : t > T * .12 ? 1 : 0;
+      if (st !== stage) { stage = st; $("#comm").textContent = [, `${L} breaks well and leads them round the turn.`, `${C} is making ground on the outside!`, `Into the final two furlongs, ${L} from ${C}!`, `Final furlong! ${L} and ${C} going head to head!`][st]; if (st >= 3) sfx("tick"); } }
+    if (placed.length < H.length) requestAnimationFrame(fr); else setTimeout(done, 700); })(t0); });
   if (!$("#trk")) { S.anim = false; return; }
+  trk.classList.remove("running");
   const w = H[order[0]]; S.animR = null; results();
-  $("#comm").innerHTML = `🏆 <b>${esc(w.n)}</b> wins at ${w.odds}!`;
-  if (won) { sfx("cash"); confetti(); } else if (lost) sfx("lose"); else sfx("win");
-  box.insertAdjacentHTML("beforeend", `<div class="stack pop">${won || lost ? `<div class="big-score ${won - lost >= 0 ? "up" : "down"}" style="font-size:40px">${won ? "+" + eur(won) : "−" + eur(lost)}</div>${won && lost ? `<p class="note">You also lost ${eur(lost)} on other horses.</p>` : ""}` : `<p class="note">You didn't have a bet on this one.</p>`}<button class="btn wide" id="nxr">Next race ▸</button></div>`);
+  if (won) { sfx("cash"); confetti(); } else if (lost) sfx("lose");
+  box.insertAdjacentHTML("beforeend", `<div class="podium pop">${order.slice(0, 3).map((i, k) => `<div class="pd p${k + 1}"><span>${["🥇", "🥈", "🥉"][k]}</span><span class="silk" style="background:${H[i].silk}">${i + 1}</span><b>${esc(H[i].n)}</b><em>${H[i].odds}</em></div>`).join("")}</div>
+    <div class="stack pop">${won || lost ? `<div class="big-score ${won - lost >= 0 ? "up" : "down"}" style="font-size:40px">${won ? "+" + eur(won) : "−" + eur(lost)}</div>${won && lost ? `<p class="note">You also lost ${eur(lost)} on other horses.</p>` : ""}` : `<p class="note">You didn't have a bet on this one.</p>`}<button class="btn wide" id="nxr">Next race ▸</button></div>`);
   $("#nxr").onclick = () => { S.anim = false; box.dataset.r = ""; updRaces(); };
 }
 
