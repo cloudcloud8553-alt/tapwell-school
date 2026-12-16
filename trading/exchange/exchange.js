@@ -335,7 +335,7 @@ setInterval(() => { if (S.me && !document.hidden && !S.paused && (S.tab === "lb"
 function lbRow(r, i) {
   const ch = r.eq - START, me = S.me && r.name === S.me.name;
   const badges = [r.liqs ? `💥${r.liqs}` : "", r.bk ? `💸${r.bk}` : "", r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "", r.races ? `${r.races} bet${r.races === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
-  return `<div class="lr ${me ? "me" : ""}"><span class="pos">${i + 1}</span><div><div class="nm">${esc(r.name)}${me ? " (you)" : ""}</div><div class="bd">${badges || "Hasn't traded yet"}</div></div><div class="v">${eur(r.eq)}<small class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : ""}${pc1(ch / START)}%</small></div></div>`;
+  return `<div class="lr ${me ? "me" : ""}"><span class="pos">${i + 1}</span><div class="lw">${AV.svg(AV.of(r.av, r.name), 36)}<div style="min-width:0"><div class="nm">${esc(r.name)}${me ? " (you)" : ""}</div><div class="bd">${badges || "Hasn't traded yet"}</div></div></div><div class="v">${eur(r.eq)}<small class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : ""}${pc1(ch / START)}%</small></div></div>`;
 }
 function updLb() {
   const p = $("#lbp"); if (!p || !S.lb) return; const lb = S.lb;
@@ -350,13 +350,15 @@ function updMe() {
   const p = $("#mep"), me = S.me; if (!p || !me) return;
   const posVal = me.pos.reduce((a, q) => a + q.m + pnlOf(q, symOf(q.s)?.p ?? q.px), 0), betVal = me.bets.reduce((a, b) => a + b.s, 0), st = me.stats;
   const canBk = me.eq < 500 && !me.pos.length && !me.bets.length;
-  p.innerHTML = `<div class="panel stack"><div class="sec">Your money</div>
+  p.innerHTML = `<div class="panel"><div class="face"><button class="facebtn" id="face" aria-label="Edit your profile picture">${AV.svg(AV.of(me.av, me.name), 64)}<span class="pen">✏️</span></button><div><b style="font:400 20px var(--display)">${esc(me.name)}</b><br><button class="lnk" id="face2">Edit your profile picture ▸</button></div></div></div>
+    <div class="panel stack"><div class="sec">Your money</div>
       <div class="stats"><div class="stat"><span>Cash</span><b>${eur(me.cash)}</b></div><div class="stat"><span>In positions</span><b>${eur(posVal)}</b></div><div class="stat"><span>On races</span><b>${eur(betVal)}</b></div><div class="stat"><span>Net worth</span><b class="${me.eq >= START ? "up" : "down"}">${eur(me.eq)}</b></div></div>
       <div class="stats"><div class="stat"><span>Trades</span><b>${st.trades}</b></div><div class="stat"><span>Winning closes</span><b>${st.wins}</b></div><div class="stat"><span>Liquidated</span><b class="${st.liqs ? "down" : ""}">${st.liqs}</b></div><div class="stat"><span>Race bets</span><b>${st.races}</b></div><div class="stat"><span>Races won</span><b>${st.raceWins}</b></div><div class="stat"><span>Best win</span><b class="up">${eur(st.best)}</b></div></div>
       ${canBk ? `<div class="lesson" style="--g:var(--down);--g2:var(--down2)"><b>Skint?</b> You can declare bankruptcy once a day: the Exchange lends you €2,000 to keep playing, and everyone sees a 💸 next to your name.</div><button class="btn down" id="bk">Declare bankruptcy</button>` : ""}</div>
     <div class="panel"><div class="sec">History</div><div class="hist">${me.hist.map(h => `<div><span>${esc(h.text)}<time>${new Date(h.at || h.t).toLocaleString("en-IE", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></span>${h.amt != null ? `<b class="${h.amt >= 0 ? "up" : "down"}">${sgn(h.amt)}</b>` : "<b></b>"}</div>`).join("")}</div></div>
     ${me.past.length ? `<div class="panel"><div class="sec">Past seasons</div>${me.past.map(x => `<div class="summ"><span>${esc(x.season)}</span><b>${eur(x.eq)}</b></div>`).join("")}</div>` : ""}
     <div class="row"><button class="btn ghost" id="lo">Log out</button><a class="btn ghost" href="/trading/">Practice games</a></div>`;
+  ["#face", "#face2"].forEach(q => $(q).onclick = () => AV.editor(AV.of(me.av, me.name), async av => { const r = await api("profile", { av }); S.me = r.me; S.lbAt = 0; toast("Looking good 😎"); sfx("coin"); update(); }));
   const bk = $("#bk"); if (bk) bk.onclick = async () => { try { const r = await api("bankrupt", {}); S.me = r.me; sfx("coin"); toast("💸 €2,000 bailout received. Go easy this time."); update(); } catch (e) { toast(esc(e.message)); } };
   $("#lo").onclick = async () => { try { await api("logout", {}); } catch (e) {} S.token = null; A.store.set("ex.token", null); S.me = null; authScreen("login"); };
 }

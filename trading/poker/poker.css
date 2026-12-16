@@ -72,3 +72,47 @@
 .roomtop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .roomtop h2{font:400 22px var(--display);color:var(--up)}
 .fair{font-size:12.5px;color:var(--dim)}
+
+/* faces */
+.face{display:flex;align-items:center;gap:14px}
+.facebtn{position:relative;padding:0;border:0;background:none;border-radius:50%;cursor:pointer}
+.facebtn .avatar{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--up)}
+.facebtn .pen{position:absolute;right:-4px;bottom:-2px;font-size:15px;background:var(--panel2);border:1px solid var(--line2);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+.lnk{padding:0;border:0;background:none;color:var(--up);font:700 13px var(--body);cursor:pointer}
+.tb .who span{display:inline-flex;align-items:center;gap:6px;padding-left:3px}
+.seat .pf{display:flex;align-items:center;gap:7px;max-width:100%}
+.seat .pt{display:grid;min-width:0;text-align:left}
+.seat .av{min-width:112px}
+.seat{width:132px}
+@media (max-width:640px){.seat{width:104px}.seat .av{min-width:96px}.seat .pf{gap:5px}.seat .nm{max-width:62px}}
+
+/* the cards making your hand, while it's live */
+.card.use{box-shadow:0 0 0 2px #3fd8ff,0 3px 8px rgba(0,0,0,.4);transform:translateY(-3px);transition:transform .2s}
+.card.xs{width:26px;height:36px;font-size:12px;border-radius:5px}.card.xs .s{font-size:12px}
+
+/* your hand, pinned bottom-left */
+.hbadge{position:relative;display:grid;gap:3px;justify-items:start;text-align:left;
+  max-width:min(250px,calc(100vw - 24px));padding:10px 14px 9px;border-radius:16px;background:rgba(12,16,26,.94);border:1px solid var(--line2);box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer;color:var(--ink)}
+/* sits bottom-left of your cards, so it never covers the buttons */
+@media (max-width:640px){.hbadge{max-width:178px;padding:8px 11px 7px}.hbadge b{font-size:14.5px}.mine{gap:8px;flex-wrap:nowrap}.mine .card.big{width:50px;height:72px;font-size:23px}.mine .card.big .s{font-size:23px}}
+.hbadge .hl{font:800 10px var(--mono);letter-spacing:1.6px;color:var(--mut)}
+.hbadge b{font:800 16px var(--body);color:#3fd8ff;line-height:1.15}
+.hbadge .ht{font:700 11.5px var(--mono);color:var(--amber)}
+.hbadge .hm{display:flex;gap:2px;margin-top:3px}.hbadge .hm i{width:13px;height:5px;border-radius:2px;background:rgba(255,255,255,.12)}
+.hbadge .hm i.on{background:linear-gradient(90deg,#3fd8ff,var(--up))}
+.hbadge .hk{font:600 10.5px var(--mono);color:var(--dim)}
+.hbadge.dim{opacity:.6}.hbadge.dim b{color:var(--mut)}
+
+/* rankings sheet */
+.hrtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 16px 10px}
+.hrtop b{display:block;font:400 22px var(--display);color:var(--up)}
+.hrow{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start;padding:10px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);margin-bottom:7px}
+.hrow .hn{font:400 18px var(--display);color:var(--mut);text-align:center;padding-top:2px}
+.hrow .hx{display:grid;gap:5px;min-width:0}
+.hrow .hh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hrow .hh b{font-size:15.5px}
+.hrow .hp{margin-left:auto;font:700 11.5px var(--mono);color:var(--mut)}
+.hrow .hd{font-size:13px;color:var(--mut)}
+.hrow .hc5{display:flex;gap:4px}
+.hrow.cur{border-color:#3fd8ff;background:rgba(63,216,255,.1)}
+.hrow .you{font:800 10px var(--mono);letter-spacing:1px;padding:2px 7px;border-radius:99px;background:#3fd8ff;color:#06141c}
+.avpanel.hrk{grid-template-rows:auto minmax(0,1fr)}.avpanel.hrk .avbody{position:relative}

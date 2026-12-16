@@ -151,3 +151,9 @@ body{padding-bottom:calc(84px + var(--safe-b))}
 .pd .silk{width:28px;height:28px;font-size:13px}
 .pd em{font:800 15px var(--mono);font-style:normal;color:var(--amber)}
 .tabs a.tablink{color:var(--up)}
+.lr .lw{display:flex;align-items:center;gap:10px;min-width:0}
+.face{display:flex;align-items:center;gap:14px}
+.facebtn{position:relative;padding:0;border:0;background:none;border-radius:50%;cursor:pointer}
+.facebtn .avatar{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--g)}
+.facebtn .pen{position:absolute;right:-4px;bottom:-2px;font-size:15px;background:var(--panel2);border:1px solid var(--line2);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+.lnk{padding:0;border:0;background:none;color:var(--g);font:700 13px var(--body);cursor:pointer}

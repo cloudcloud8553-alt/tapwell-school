@@ -222,7 +222,7 @@ async function equity(u, now, hNow, noSettle) {
 async function meView(u, now, hNow) {
   const k = E.tickAt(now), pos = [];
   for (const p of u.pos) { const { px, pnl } = await posValue(p, hNow, k); pos.push({ ...p, px, pnl }); }
-  return { name: u.name, cash: u.cash, eq: await equity(u, now, hNow), pos, bets: u.bets, hist: u.hist.slice(0, 25), stats: u.stats, bk: u.bk, past: u.past || [], atTable: u.atTable || null, chips: await pokerChips(u) };
+  return { name: u.name, av: u.av || null, cash: u.cash, eq: await equity(u, now, hNow), pos, bets: u.bets, hist: u.hist.slice(0, 25), stats: u.stats, bk: u.bk, past: u.past || [], atTable: u.atTable || null, chips: await pokerChips(u) };
 }
 
 /* ---------- http ---------- */
@@ -349,12 +349,22 @@ export default async function handler(req, context) {
       return {};
     });
 
+    // profile picture: 13 small numbers (skin, face, hair, ...), drawn by /trading/avatar.js
+    if (route === "profile") {
+      const av = body.av;
+      if (!Array.isArray(av) || av.length !== 13 || !av.every(x => Number.isInteger(x) && x >= 0 && x < 32)) return bad("That picture didn't save. Try again.");
+      let table = null;
+      const r = await mutate(req, now, hNow, async u => { u.av = av; table = u.atTable || null; return {}; });
+      if (r.status === 200 && table) { const a = await auth(req); if (a) await safeTable(table, () => withTable(table, now, T => { const s = T.seats.find(x => x && x.key === a.u.key); if (!s) return null; s.av = av; return { dirty: true }; })); }
+      return r;
+    }
+
     if (route === "poker/tables") {
       const out = [];
       for (const t of P.TABLES) { await safeTable(t.id, () => withTable(t.id, now, null)); const T = await tableCached(t.id);
-        out.push({ id: t.id, name: t.name, sb: T.sb, bb: T.bb, seats: T.seats.map(x => x ? { name: x.name, stack: x.stack } : null), playing: !!(T.hand && !T.hand.ended), handNo: T.handNo }); }
+        out.push({ id: t.id, name: t.name, sb: T.sb, bb: T.bb, seats: T.seats.map(x => x ? { name: x.name, stack: x.stack, av: x.av || null } : null), playing: !!(T.hand && !T.hand.ended), handNo: T.handNo }); }
       const a = await auth(req);
-      return json({ now, tables: out, min: P.MIN_BUY, max: P.MAX_BUY, cash: a ? a.u.cash : null, atTable: a ? a.u.atTable || null : null });
+      return json({ now, tables: out, min: P.MIN_BUY, max: P.MAX_BUY, cash: a ? a.u.cash : null, atTable: a ? a.u.atTable || null : null, av: a ? a.u.av || null : null, name: a ? a.u.name : null });
     }
     if (route === "poker/table") {
       const id = url.searchParams.get("id"); if (!P.TABLES.some(t => t.id === id)) return bad("No such table.", 404);
@@ -378,7 +388,7 @@ export default async function handler(req, context) {
         if (T.seats.some(x => x && x.key === key)) return { error: "You're already at this table." };
         let i = Number.isInteger(body.seat) && body.seat >= 0 && body.seat < P.SEATS && !T.seats[body.seat] ? body.seat : T.seats.findIndex(x => !x);
         if (i < 0) return { error: "That table's full." };
-        T.seats[i] = { key, name, stack: buy, joined: now, timeouts: 0 }; T.log.unshift({ t: now, text: `${name} sits down with €${buy}` });
+        T.seats[i] = { key, name, av: a.u.av || null, stack: buy, joined: now, timeouts: 0 }; T.log.unshift({ t: now, text: `${name} sits down with €${buy}` });
         if (!T.hand || T.hand.ended) T.next = Math.max(T.next, now + 2500);
         return { dirty: true, seat: i };
       }));
@@ -408,7 +418,7 @@ export default async function handler(req, context) {
         const r = await loadUser(k.slice(2)); if (!r) continue; const u = r.data;
         try {
           await settle(u, now, hNow); // evaluated for ranking only; each player saves their own record
-          rows.push({ name: u.name, eq: Math.round(await equity(u, now, hNow)), trades: u.stats.trades, liqs: u.stats.liqs, bk: u.bk.n || 0, best: Math.round(u.stats.best || 0), races: u.stats.races, open: u.pos.length });
+          rows.push({ name: u.name, av: u.av || null, eq: Math.round(await equity(u, now, hNow)), trades: u.stats.trades, liqs: u.stats.liqs, bk: u.bk.n || 0, best: Math.round(u.stats.best || 0), races: u.stats.races, open: u.pos.length });
         } catch (e) { await logErr(`leaderboard ${u.key}`, e); }
       }
       rows.sort((a, b) => b.eq - a.eq);

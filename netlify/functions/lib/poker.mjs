@@ -202,7 +202,7 @@ export function view(T, key, now) {
   const showCards = i => !H ? null : i === me ? H.hole[i] : H.ended && H.result && H.result.showdown && live(H, i) ? H.hole[i] : null;
   return {
     id: T.id, name: T.name, sb: T.sb, bb: T.bb, button: T.button, me, now, next: T.next, canStart: canStart(T),
-    seats: T.seats.map((s, i) => s ? { name: s.name, stack: s.stack, sitOut: !!s.sitOut,
+    seats: T.seats.map((s, i) => s ? { name: s.name, av: s.av || null, stack: s.stack, sitOut: !!s.sitOut,
       dealt: !!(H && H.dealt[i]), folded: !!(H && H.folded[i]), allIn: !!(H && H.allIn[i]), bet: H ? H.bet[i] : 0, last: H ? H.last[i] : null,
       cards: H && H.dealt[i] ? (showCards(i) || "back") : null } : null),
     hand: H ? { no: H.no, stage: H.stage, board: H.board, pot: H.contrib.reduce((a, b) => a + b, 0), curBet: H.curBet, toAct: H.toAct, deadline: H.deadline, ended: H.ended, sbI: H.sbI, bbI: H.bbI,
