@@ -90,7 +90,8 @@ function badgeHTML(v) {
     <span class="hm">${Array.from({ length: 10 }, (_, k) => `<i class="${k < lvl ? "on" : ""}"></i>`).join("")}</span><span class="hk">${10 - h.cat} of 10 · tap for rankings</span></button>`;
 }
 async function editFace(cur) {
-  AV.editor(cur, async av => { await api("profile", { av }); S.av = av; toast("Looking good 😎"); sfx("coin"); if (S.table) poll(); else lobby(); });
+  const st = await api("study").catch(() => null);
+  AV.editor(cur, async av => { await api("profile", { av }); S.av = av; toast("Looking good 😎"); sfx("coin"); if (S.table) poll(); else lobby(); }, st || {});
 }
 
 async function api(path, body) {

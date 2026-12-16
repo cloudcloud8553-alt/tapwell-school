@@ -1,11 +1,14 @@
 /* Tapwell Exchange client. One shared live market + a race every 5 minutes + a class leaderboard.
-   Talks to /trading/api/* (netlify/functions/exchange.mjs). Polls every 10 s while you're looking, pauses when idle to save requests. */
+   Talks to /trading/api/* (netlify/functions/exchange.mjs). Polls once per price tick (every 10 s, just after each new price
+   is made), pauses when idle to save requests. New prices roll in smoothly but always land on the real server price. */
 "use strict";
 const { $, $$, esc, eur, sgn, num, pick, clamp, sfx, buzz, toast, confetti, wait } = A;
 const app = $("#app");
 const API = "/trading/api/", POLL = 10_000, IDLE = 4 * 60_000, START = 10_000;
 const ICON = { market: "📈", races: "🐎", lb: "🏆", me: "👤" }, TABN = { market: "Market", races: "Races", lb: "Leaderboard", me: "Me" };
-const S = { token: A.store.get("ex.token", null), tab: A.store.get("ex.tab", "market"), sym: A.store.get("ex.sym2", "TAPWELL"), view: "1h", lev: A.store.get("ex.lev", 5),
+const TICK = 10_000, AFTER = 400, ROLL = 900; // prices are made every 10 s; ask 0.4 s after each one; numbers roll for 0.9 s
+const RM = matchMedia("(prefers-reduced-motion: reduce)");
+const S = { tw: null, rng: null, token: A.store.get("ex.token", null), tab: A.store.get("ex.tab", "market"), sym: A.store.get("ex.sym2", "TAPWELL"), view: "1h", lev: A.store.get("ex.lev", 5),
   off: 0, k: null, h: null, syms: {}, news: [], race: null, me: null, season: null, lb: null, lbAt: 0, watchR: null, open: null, last: Date.now(), paused: false, timer: null, busy: false, anim: false, resultFor: null };
 
 /* ---------- api ---------- */
@@ -20,13 +23,18 @@ const now = () => Date.now() + S.off;
 const symOf = s => S.syms[s];
 const fmtP = (p, s) => p == null ? "–" : p.toFixed((symOf(s) || { dp: 2 }).dp);
 const pnlOf = (p, px) => p.dir * p.m * p.lev * (px - p.entry) / p.entry;
+const ease = x => 1 - Math.pow(1 - x, 3);
+// roll progress 0..1 (1 = settled on the real price)
+const twE = () => { if (!S.tw || RM.matches) return 1; const x = (performance.now() - S.tw.t0) / ROLL; return x >= 1 ? 1 : ease(Math.max(0, x)); };
+// the price shown for a symbol right now: rolling from the old real price to the new real price, then exactly the new one
+const shownP = s => { const o = S.syms[s]; if (!o) return null; const e = twE(), a = S.tw && S.tw.from[s]; return e >= 1 || a == null ? o.p : a + (o.p - a) * e; };
 const pc1 = v => { const r = Math.round(v * 1000) / 10; return (r === 0 ? 0 : r).toFixed(1); };
 const mins = ms => { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return `${m}:${String(s).padStart(2, "0")}`; };
 const ago = t => { const d = (now() - t) / 1000; return d < 60 ? "now" : d < 3600 ? Math.floor(d / 60) + "m" : d < 86400 ? Math.floor(d / 3600) + "h" : Math.floor(d / 86400) + "d"; };
 
 /* ---------- polling ---------- */
 async function poll(full) {
-  clearTimeout(S.timer);
+  clearTimeout(S.timer); S.lastPoll = Date.now();
   try {
     const st = await api("state" + (!full && S.k != null ? `?since=${S.k}` : ""));
     ingest(st);
@@ -37,15 +45,20 @@ function schedule() {
   clearTimeout(S.timer);
   if (document.hidden || S.paused || !S.token) return;
   if (Date.now() - S.last > IDLE) { S.paused = true; showPaused(); return; }
-  S.timer = setTimeout(() => poll(false), POLL);
+  S.timer = setTimeout(() => poll(false), nextPoll());
 }
+// wait until just after the next 10-second price tick (server clock), so each new price shows up the moment it exists.
+// Never sooner than 2 s, so it's still one request per tick at most.
+function nextPoll() { let d = TICK - (now() % TICK) + AFTER; if (d < 2000) d += TICK; return d; }
+const msToTick = () => TICK - (now() % TICK);
 function showPaused() { if ($(".paused")) return; const b = document.createElement("button"); b.className = "paused"; b.textContent = "⏸ Paused to save data · tap to go live"; b.onclick = () => { b.remove(); S.paused = false; S.last = Date.now(); poll(false); }; document.body.appendChild(b); }
 ["pointerdown", "keydown", "scroll"].forEach(ev => addEventListener(ev, () => { S.last = Date.now(); if (S.paused) { S.paused = false; const b = $(".paused"); if (b) b.remove(); poll(false); } }, { passive: true }));
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) poll(false); else clearTimeout(S.timer); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) { if (Date.now() - (S.lastPoll || 0) > 2000) poll(false); else schedule(); } else clearTimeout(S.timer); });
 
 function ingest(st) {
   S.off = st.now - Date.now(); S.season = st.season;
   const m = st.market;
+  const from = {}, grew = {}; for (const s in S.syms) { from[s] = shownP(s); grew[s] = S.syms[s].t.length; }
   for (const o of m.syms) {
     const cur = S.syms[o.s];
     if (m.full || !cur || o.from !== cur.from + cur.t.length) S.syms[o.s] = { ...o, t: o.t.slice() };
@@ -53,6 +66,12 @@ function ingest(st) {
   }
   if (m.full) S.news = m.news; else if (m.news.length) { S.news = [...m.news.reverse(), ...S.news].slice(0, 12); for (const n of m.news) { if (n.big) { toast(`🚨 <b>${esc(n.text)}</b>`, 7000); sfx("bell"); buzz([80, 60, 80]); } else if (n.teaser) { toast(`👀 ${esc(n.text)}`, 6000); sfx("tick"); } else { toast(`📰 ${esc(n.text)}`, 3500); sfx(n.dir > 0 ? "coin" : "bad"); } } }
   const lastK = S.k; S.k = m.k; S.h = m.h;
+  // new price(s) since last time: roll from what's on screen to the real new price
+  if (!m.full && lastK != null && m.k !== lastK) {
+    const dir = {}; let any = false;
+    for (const s in S.syms) { const o = S.syms[s]; if (from[s] != null && from[s] !== o.p) { dir[s] = o.p > from[s] ? 1 : -1; any = true; } }
+    if (any) { S.tw = { from, dir, t0: performance.now(), slid: Object.fromEntries(Object.keys(S.syms).map(s => [s, grew[s] === S.syms[s].t.length])), range: S.rng }; startRoll(); }
+  } else if (m.full) S.tw = null;
   // race finished since we last looked?
   const rc = st.race;
   if (S.watchR != null && rc.card.r > S.watchR) { const res = rc.last.find(x => x.r === S.watchR); if (res) raceFinished(res); }
@@ -113,7 +132,7 @@ function shell() {
   const t = $("#tab"); if (!t) return;
   if (S.tab === "market") t.innerHTML = `<div id="brk"></div><div class="twocol"><div class="stack">
       <div class="syms" id="syms"></div>
-      <div class="cbox"><canvas id="cv" aria-label="Live price chart"></canvas><div class="ctop"><div class="nm" id="cnm"></div><div class="seg"><button data-v="1h" aria-pressed="${S.view === "1h"}">1H</button><button data-v="24h" aria-pressed="${S.view === "24h"}">24H</button></div></div></div>
+      <div class="cbox"><canvas id="cv" aria-label="Live price chart"></canvas><span class="livedot" id="ldot" aria-hidden="true"></span><div class="nextbar" aria-hidden="true"><i id="nbf"></i></div><div class="ctop"><div class="nm" id="cnm"></div><div class="seg"><button data-v="1h" aria-pressed="${S.view === "1h"}">1H</button><button data-v="24h" aria-pressed="${S.view === "24h"}">24H</button></div></div></div>
       <div class="panel"><div class="sec">Newsflash</div><div class="newsline" id="news"></div></div></div>
     <div class="stack"><div class="panel glow ticket">
       <div class="sec" id="tsym"></div>
@@ -159,23 +178,44 @@ function header() {
 /* ---------- market ---------- */
 function updMarket() {
   const sy = $("#syms"); if (!sy) return;
-  sy.innerHTML = Object.values(S.syms).map(o => { const ch = o.d0 ? o.p / o.d0 - 1 : 0; return `<button class="sy" data-s="${o.s}" aria-pressed="${o.s === S.sym}"><b>$${o.s}</b><span class="px">${fmtP(o.p, o.s)}</span><span class="ch ${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "▲" : "▼"}${Math.abs(ch * 100).toFixed(1)}%</span></button>`; }).join("");
+  const rolling = twE() < 1;
+  sy.innerHTML = Object.values(S.syms).map(o => { const sp = shownP(o.s), ch = o.d0 ? sp / o.d0 - 1 : 0, fl = rolling && S.tw.dir[o.s] ? (S.tw.dir[o.s] > 0 ? " flup" : " fldn") : "";
+    return `<button class="sy${fl}" data-s="${o.s}" aria-pressed="${o.s === S.sym}"><b>$${o.s}</b><span class="px" data-rs="${o.s}">${fmtP(sp, o.s)}</span><span class="ch ${ch >= 0 ? "up" : "down"}" data-rc="${o.s}">${ch >= 0 ? "▲" : "▼"}${Math.abs(ch * 100).toFixed(1)}%</span></button>`; }).join("");
   $$("#syms .sy").forEach(b => b.onclick = () => { S.sym = b.dataset.s; A.store.set("ex.sym2", S.sym); sfx("click"); updMarket(); });
   const o = symOf(S.sym); if (!o) return;
-  const ch = o.d0 ? o.p / o.d0 - 1 : 0;
-  $("#cnm").innerHTML = `$${o.s} · ${esc(o.what)} · ${esc(o.heat)}<b class="${ch >= 0 ? "up" : "down"}">${fmtP(o.p, o.s)}</b>`;
+  const ch = o.d0 ? o.p / o.d0 - 1 : 0, fl = rolling && S.tw.dir[o.s] ? (S.tw.dir[o.s] > 0 ? " flup" : " fldn") : "";
+  $("#cnm").innerHTML = `$${o.s} · ${esc(o.what)} · ${esc(o.heat)}<b class="${ch >= 0 ? "up" : "down"}${fl}" data-rs="${o.s}">${fmtP(shownP(o.s), o.s)}</b><span class="lv"><i></i><span id="nbt">${liveLabel()}</span></span>`;
   $("#tsym").textContent = `Trade $${o.s}`;
   $("#news").innerHTML = S.news.length ? S.news.map(n => `<div class="${n.big ? "big" : n.teaser ? "teaser" : ""}"><time>${ago(n.t)}</time><span>${esc(n.text)}</span><b class="${n.teaser ? "" : n.dir > 0 ? "up" : "down"}">$${n.s} ${n.teaser ? "👀" : (n.dir > 0 ? "▲" : "▼") + (n.size * 100).toFixed(0) + "%"}</b></div>`).join("") : `<div class="mut">Quiet day on the floor.</div>`;
   const bk = S.news.find(n => (n.big && now() - n.t < 6 * 3600000) || (n.teaser && now() - n.t < 24 * 3600000)), br = $("#brk");
   if (br) br.innerHTML = bk ? `<div class="breaking ${bk.teaser ? "rumour" : bk.dir > 0 ? "upb" : "downb"}"><span>${bk.teaser ? "👀 RUMOUR" : "🚨 BREAKING"} · ${ago(bk.t)}</span><b>${esc(bk.text.replace(/^(BREAKING|RUMOUR): /, ""))}</b>${bk.teaser ? "" : `<em>$${bk.s} ${bk.dir > 0 ? "▲" : "▼"}${(bk.size * 100).toFixed(0)}%</em>`}</div>` : "";
   const me = S.me;
   $("#cash").textContent = me ? `of ${eur(me.cash)}` : "";
-  $("#pos").innerHTML = me && me.pos.length ? me.pos.map(p => { const px = symOf(p.s)?.p ?? p.px, v = pnlOf(p, px), pc = v / p.m;
+  $("#pos").innerHTML = me && me.pos.length ? me.pos.map(p => { const px = (symOf(p.s) ? shownP(p.s) : null) ?? p.px, v = pnlOf(p, px), pc = v / p.m;
     return `<div class="pp"><div><div class="t"><span class="${p.dir > 0 ? "up" : "down"}">${p.dir > 0 ? "LONG" : "SHORT"}</span> $${p.s} ${p.lev}x</div><div class="s">${eur(p.m)} at ${fmtP(p.entry, p.s)} · liq ${fmtP(p.liq, p.s)}</div></div>
-      <div class="v ${v >= 0 ? "up" : "down"}">${sgn(v)}<div class="s">${pc1(pc)}%</div></div><button class="btn sm amber" data-c="${p.id}" style="grid-column:1/-1">Close position</button></div>`; }).join("") : `<div class="empty">No open positions. Pick a market and go long (you think it'll rise) or short (you think it'll fall).</div>`;
+      <div class="v ${v >= 0 ? "up" : "down"}" data-pnl="${p.id}">${sgn(v)}<div class="s">${pc1(pc)}%</div></div><button class="btn sm amber" data-c="${p.id}" style="grid-column:1/-1">Close position</button></div>`; }).join("") : `<div class="empty">No open positions. Pick a market and go long (you think it'll rise) or short (you think it'll fall).</div>`;
   $$("#pos [data-c]").forEach(b => b.onclick = () => closePos(b.dataset.c, b));
   ticketSumm(); draw();
 }
+// the roll: for ~0.9 s after a new price, update the tagged numbers and the chart every frame, then settle on the real values
+function startRoll() { if (RM.matches || S.rolling) return; S.rolling = true; const f = () => { paint(); if (twE() < 1) requestAnimationFrame(f); else { S.rolling = false; paint(); } }; requestAnimationFrame(f); }
+function paint() {
+  if (S.tab !== "market") return;
+  $$("[data-rs]").forEach(el => { el.textContent = fmtP(shownP(el.dataset.rs), el.dataset.rs); });
+  $$("[data-rc]").forEach(el => { const o = symOf(el.dataset.rc); if (!o) return; const ch = o.d0 ? shownP(o.s) / o.d0 - 1 : 0; el.className = "ch " + (ch >= 0 ? "up" : "down"); el.textContent = (ch >= 0 ? "▲" : "▼") + Math.abs(ch * 100).toFixed(1) + "%"; });
+  if (S.me) $$("[data-pnl]").forEach(el => { const p = S.me.pos.find(q => String(q.id) === el.dataset.pnl); if (!p || !symOf(p.s)) return; const v = pnlOf(p, shownP(p.s)); el.className = "v " + (v >= 0 ? "up" : "down"); el.innerHTML = `${sgn(v)}<div class="s">${pc1(v / p.m)}%</div>`; });
+  draw();
+}
+const liveLabel = () => S.paused ? "paused" : `LIVE · next price in ${Math.max(1, Math.ceil(msToTick() / 1000))}s`;
+// the slim bar under the chart fills up over the 10 s until the next price
+let nbLast = 0;
+setInterval(() => {
+  if (S.tab !== "market" || document.hidden) return;
+  const f = $("#nbf"), t = $("#nbt"); if (!f) return;
+  const frac = S.paused ? 0 : 1 - msToTick() / TICK;
+  f.style.transition = frac < nbLast ? "none" : ""; f.style.width = (frac * 100).toFixed(1) + "%"; nbLast = frac;
+  if (t) t.textContent = liveLabel();
+}, 250);
 function ticketSumm() {
   const o = symOf(S.sym), el = $("#tsum"); if (!o || !el) return;
   const m = +$("#stk").value || 0, lev = S.lev, fee = m * lev * 0.001, lq = 0.9 / lev;
@@ -206,22 +246,35 @@ function draw() {
   else { const c = o.c || []; lo = Math.min(...c.map(x => x[2])); hi = Math.max(...c.map(x => x[1])); n = c.length; }
   pos.forEach(p => { lo = Math.min(lo, p.entry); hi = Math.max(hi, p.entry); const span = hi - lo || o.p * 0.01; if (Math.abs(p.liq - o.p) < span * 1.5) { lo = Math.min(lo, p.liq); hi = Math.max(hi, p.liq); } });
   const mg = (hi - lo) * 0.1 || o.p * 0.005; lo -= mg; hi += mg;
+  // while a new price rolls in, ease the scale from where it was so the chart doesn't jump
+  const e = twE(), moving = e < 1 && S.tw && S.tw.dir[o.s] != null, sp = shownP(o.s), R0 = S.tw && S.tw.range;
+  S.rng = { s: o.s, v: S.view, lo, hi };
+  if (moving && R0 && R0.s === o.s && R0.v === S.view) { lo = R0.lo + (lo - R0.lo) * e; hi = R0.hi + (hi - R0.hi) * e; }
   const X = i => pad.l + (W - pad.l - pad.r) * (n <= 1 ? 1 : i / (n - 1)), Y = v => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
   g.clearRect(0, 0, W, H); g.font = "600 11px JetBrains Mono, monospace";
   for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); g.strokeStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke(); g.fillStyle = "#5d6785"; g.fillText(fmtP(v, o.s), W - pad.r + 6, y + 4); }
   if (S.view === "1h") {
     const t = o.t, up = t[t.length - 1] >= t[0], col = up ? "#1fe28a" : "#ff4d6d";
-    g.beginPath(); t.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.lineWidth = 2.2; g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
-    g.lineTo(X(n - 1), H); g.lineTo(X(0), H); g.closePath(); const gr = g.createLinearGradient(0, pad.t, 0, H); gr.addColorStop(0, up ? "rgba(31,226,138,.2)" : "rgba(255,77,109,.2)"); gr.addColorStop(1, "transparent"); g.fillStyle = gr; g.fill();
+    // the newest point grows out of the previous one; if the window is full, everything slides left one slot as it does
+    const sh = moving && S.tw.slid[o.s] ? 1 - e : 0, XS = i => X(i + sh), last = n - 1;
+    let ex = X(last), ey = Y(t[last]);
+    g.beginPath();
+    if (moving && n > 1) { for (let i = 0; i < last; i++) i ? g.lineTo(XS(i), Y(t[i])) : g.moveTo(XS(i), Y(t[i])); ex = XS(last - 1) + (X(last) - X(last - 1)) * e; ey = Y(sp); g.lineTo(ex, ey); }
+    else t.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+    g.lineWidth = 2.2; g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
+    liveDot(ex, ey, col);
+    g.lineTo(ex, H); g.lineTo(moving ? XS(0) : X(0), H); g.closePath(); const gr = g.createLinearGradient(0, pad.t, 0, H); gr.addColorStop(0, up ? "rgba(31,226,138,.2)" : "rgba(255,77,109,.2)"); gr.addColorStop(1, "transparent"); g.fillStyle = gr; g.fill();
     g.fillStyle = "#5d6785"; g.fillText("60 min ago", pad.l + 2, H - 6); g.fillText("now", W - pad.r - 26, H - 6);
   } else {
     const c = o.c || [], bw = Math.max(3, (W - pad.l - pad.r) / n * 0.6);
-    c.forEach((k, i) => { const x = X(i), up = k[3] >= k[0]; g.strokeStyle = g.fillStyle = up ? "#1fe28a" : "#ff4d6d"; g.beginPath(); g.moveTo(x, Y(k[1])); g.lineTo(x, Y(k[2])); g.stroke(); const y1 = Y(Math.max(k[0], k[3])), y2 = Y(Math.min(k[0], k[3])); g.fillRect(x - bw / 2, y1, bw, Math.max(1.5, y2 - y1)); });
+    if (c.length) liveDot(X(n - 1), Y(sp), sp >= c[c.length - 1][0] ? "#1fe28a" : "#ff4d6d");
+    c.forEach((k, i) => { if (i === c.length - 1 && moving) k = [k[0], Math.max(k[1], sp), Math.min(k[2], sp), sp]; const x = X(i), up = k[3] >= k[0]; g.strokeStyle = g.fillStyle = up ? "#1fe28a" : "#ff4d6d"; g.beginPath(); g.moveTo(x, Y(k[1])); g.lineTo(x, Y(k[2])); g.stroke(); const y1 = Y(Math.max(k[0], k[3])), y2 = Y(Math.min(k[0], k[3])); g.fillRect(x - bw / 2, y1, bw, Math.max(1.5, y2 - y1)); });
     g.fillStyle = "#5d6785"; g.fillText("24h ago", pad.l + 2, H - 6); g.fillText("now", W - pad.r - 26, H - 6);
   }
   const line = (v, c, lab, dash) => { const y = Y(v); if (y < pad.t - 10 || y > H) return; g.setLineDash(dash ? [6, 5] : []); g.strokeStyle = c; g.lineWidth = 1.3; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke(); g.setLineDash([]); g.fillStyle = c; g.fillRect(W - pad.r, y - 9, pad.r, 18); g.fillStyle = "#06121a"; g.font = "800 10px JetBrains Mono, monospace"; g.fillText(lab, W - pad.r + 4, y + 4); g.font = "600 11px JetBrains Mono, monospace"; };
   pos.forEach(p => { line(p.entry, "#3ad7ff", (p.dir > 0 ? "▲" : "▼") + p.lev + "x", false); line(p.liq, "#ff4d6d", "LIQ", true); });
-  const y = Y(o.p); g.fillStyle = "#ffc83d"; g.fillRect(W - pad.r, y - 10, pad.r, 20); g.fillStyle = "#1a1200"; g.font = "800 11px JetBrains Mono, monospace"; g.fillText(fmtP(o.p, o.s), W - pad.r + 4, y + 4);
+  const y = Y(sp); g.fillStyle = "#ffc83d"; g.fillRect(W - pad.r + 6, y - 10, pad.r - 6, 20); g.fillStyle = "#1a1200"; g.font = "800 11px JetBrains Mono, monospace"; g.fillText(fmtP(sp, o.s), W - pad.r + 10, y + 4); // leaves room for the live dot
+  function liveDot(x, y, col) { const d = $("#ldot"); if (!d) return; d.style.transform = `translate(${(cv.offsetLeft + x).toFixed(1)}px,${(cv.offsetTop + y).toFixed(1)}px)`; d.style.setProperty("--c", col); }
 }
 
 /* ---------- races ---------- */
@@ -335,7 +388,7 @@ setInterval(() => { if (S.me && !document.hidden && !S.paused && (S.tab === "lb"
 function lbRow(r, i) {
   const ch = r.eq - START, me = S.me && r.name === S.me.name;
   const badges = [r.liqs ? `💥${r.liqs}` : "", r.bk ? `💸${r.bk}` : "", r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "", r.races ? `${r.races} bet${r.races === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
-  return `<div class="lr ${me ? "me" : ""}"><span class="pos">${i + 1}</span><div class="lw">${AV.svg(AV.of(r.av, r.name), 36)}<div style="min-width:0"><div class="nm">${esc(r.name)}${me ? " (you)" : ""}</div><div class="bd">${badges || "Hasn't traded yet"}</div></div></div><div class="v">${eur(r.eq)}<small class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : ""}${pc1(ch / START)}%</small></div></div>`;
+  return `<div class="lr ${me ? "me" : ""}"><span class="pos">${i + 1}</span><div class="lw">${AV.svg(AV.of(r.av, r.name), 36)}<div style="min-width:0"><div class="nm">${esc(r.name)}${me ? " (you)" : ""}</div><div class="bd">${r.streak ? `<span class="stk" title="${r.streak}-day Daily 10 streak">🔥${r.streak}</span> ` : ""}${badges || "Hasn't traded yet"}</div></div></div><div class="v">${eur(r.eq)}<small class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : ""}${pc1(ch / START)}%</small></div></div>`;
 }
 function updLb() {
   const p = $("#lbp"); if (!p || !S.lb) return; const lb = S.lb;
@@ -350,7 +403,8 @@ function updMe() {
   const p = $("#mep"), me = S.me; if (!p || !me) return;
   const posVal = me.pos.reduce((a, q) => a + q.m + pnlOf(q, symOf(q.s)?.p ?? q.px), 0), betVal = me.bets.reduce((a, b) => a + b.s, 0), st = me.stats;
   const canBk = me.eq < 500 && !me.pos.length && !me.bets.length;
-  p.innerHTML = `<div class="panel"><div class="face"><button class="facebtn" id="face" aria-label="Edit your profile picture">${AV.svg(AV.of(me.av, me.name), 64)}<span class="pen">✏️</span></button><div><b style="font:400 20px var(--display)">${esc(me.name)}</b><br><button class="lnk" id="face2">Edit your profile picture ▸</button></div></div></div>
+  p.innerHTML = `<div class="panel"><div class="face"><button class="facebtn" id="face" aria-label="Edit your profile picture">${AV.svg(AV.of(me.av, me.name), 64)}<span class="pen">✏️</span></button><div><b style="font:400 20px var(--display)">${esc(me.name)}</b><br><button class="lnk" id="face2">Edit your profile picture ▸</button></div></div>
+      <a class="earn" href="/#daily"><i class="ei">📚</i><div class="et"><b>Earn with the Daily 10${me.streak ? ` · 🔥 ${me.streak}` : ""}</b><small>10 Semester 2 questions a day in the study library: €15 per right answer, streak bonuses and face unlocks.</small></div><i class="ea">▸</i></a></div>
     <div class="panel stack"><div class="sec">Your money</div>
       <div class="stats"><div class="stat"><span>Cash</span><b>${eur(me.cash)}</b></div><div class="stat"><span>In positions</span><b>${eur(posVal)}</b></div><div class="stat"><span>On races</span><b>${eur(betVal)}</b></div><div class="stat"><span>Net worth</span><b class="${me.eq >= START ? "up" : "down"}">${eur(me.eq)}</b></div></div>
       <div class="stats"><div class="stat"><span>Trades</span><b>${st.trades}</b></div><div class="stat"><span>Winning closes</span><b>${st.wins}</b></div><div class="stat"><span>Liquidated</span><b class="${st.liqs ? "down" : ""}">${st.liqs}</b></div><div class="stat"><span>Race bets</span><b>${st.races}</b></div><div class="stat"><span>Races won</span><b>${st.raceWins}</b></div><div class="stat"><span>Best win</span><b class="up">${eur(st.best)}</b></div></div>
@@ -358,7 +412,8 @@ function updMe() {
     <div class="panel"><div class="sec">History</div><div class="hist">${me.hist.map(h => `<div><span>${esc(h.text)}<time>${new Date(h.at || h.t).toLocaleString("en-IE", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></span>${h.amt != null ? `<b class="${h.amt >= 0 ? "up" : "down"}">${sgn(h.amt)}</b>` : "<b></b>"}</div>`).join("")}</div></div>
     ${me.past.length ? `<div class="panel"><div class="sec">Past seasons</div>${me.past.map(x => `<div class="summ"><span>${esc(x.season)}</span><b>${eur(x.eq)}</b></div>`).join("")}</div>` : ""}
     <div class="row"><button class="btn ghost" id="lo">Log out</button><a class="btn ghost" href="/trading/">Practice games</a></div>`;
-  ["#face", "#face2"].forEach(q => $(q).onclick = () => AV.editor(AV.of(me.av, me.name), async av => { const r = await api("profile", { av }); S.me = r.me; S.lbAt = 0; toast("Looking good 😎"); sfx("coin"); update(); }));
+  ["#face", "#face2"].forEach(q => $(q).onclick = async () => { const st = await api("study").catch(() => null);
+    AV.editor(AV.of(me.av, me.name), async av => { const r = await api("profile", { av }); S.me = r.me; S.lbAt = 0; toast("Looking good 😎"); sfx("coin"); update(); }, st || {}); });
   const bk = $("#bk"); if (bk) bk.onclick = async () => { try { const r = await api("bankrupt", {}); S.me = r.me; sfx("coin"); toast("💸 €2,000 bailout received. Go easy this time."); update(); } catch (e) { toast(esc(e.message)); } };
   $("#lo").onclick = async () => { try { await api("logout", {}); } catch (e) {} S.token = null; A.store.set("ex.token", null); S.me = null; authScreen("login"); };
 }

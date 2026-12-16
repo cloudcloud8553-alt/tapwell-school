@@ -5,6 +5,7 @@ import { getStore } from "@netlify/blobs";
 import { createHash, randomBytes, randomUUID, randomInt } from "node:crypto";
 import * as E from "./lib/engine.mjs";
 import * as P from "./lib/poker.mjs";
+import * as D from "./lib/daily.mjs";
 
 export const config = { path: "/trading/api/*" };
 
@@ -225,7 +226,7 @@ async function equity(u, now, hNow, noSettle) {
 async function meView(u, now, hNow) {
   const k = E.tickAt(now), pos = [];
   for (const p of u.pos) { const { px, pnl } = await posValue(p, hNow, k); pos.push({ ...p, px, pnl }); }
-  return { name: u.name, av: u.av || null, cash: u.cash, eq: await equity(u, now, hNow), pos, bets: u.bets, hist: u.hist.slice(0, 25), stats: u.stats, bk: u.bk, past: u.past || [], atTable: u.atTable || null, chips: await pokerChips(u) };
+  return { name: u.name, av: u.av || null, cash: u.cash, eq: await equity(u, now, hNow), pos, bets: u.bets, hist: u.hist.slice(0, 25), stats: u.stats, bk: u.bk, past: u.past || [], atTable: u.atTable || null, chips: await pokerChips(u), streak: D.liveStreak(u, now) };
 }
 
 /* ---------- http ---------- */
@@ -358,9 +359,36 @@ export default async function handler(req, context) {
       const av = body.av;
       if (!Array.isArray(av) || av.length !== 13 || !av.every(x => Number.isInteger(x) && x >= 0 && x < 32)) return bad("That picture didn't save. Try again.");
       let table = null;
-      const r = await mutate(req, now, hNow, async u => { u.av = av; table = u.atTable || null; return {}; });
+      const r = await mutate(req, now, hNow, async u => { const lk = D.lockedIn(u, av); if (lk) return bad(`🔒 ${lk.name} unlocks with: ${lk.need}.`); u.av = av; table = u.atTable || null; return {}; });
       if (r.status === 200 && table) { const a = await auth(req); if (a) await safeTable(table, () => withTable(table, now, T => { const s = T.seats.find(x => x && x.key === a.u.key); if (!s) return null; s.av = av; return { dirty: true }; })); }
       return r;
+    }
+
+    // what you've unlocked and your streak, for the face maker (no writes)
+    if (route === "study") {
+      const a = await auth(req); if (!a) return bad("Please log in again.", 401);
+      const s = D.stats(a.u);
+      const dq = a.u.dq && a.u.dq.day === D.today(now) ? a.u.dq : null;
+      return json({ name: a.u.name, av: a.u.av || null, cash: a.u.cash, streak: D.liveStreak(a.u, now), best: s.best, days: s.days, correct: s.correct, perfect: s.perfect, unlocks: D.unlockList(a.u),
+        today: dq ? { answered: dq.qs.filter(x => x.c != null).length, right: dq.right, earned: dq.earned, done: dq.done } : { answered: 0, right: 0, earned: 0, done: false } });
+    }
+
+    // Daily 10: today's questions (made on first visit of the day)
+    if (route === "daily") {
+      const { pepper } = await secret();
+      return mutate(req, now, hNow, async u => { D.ensure(u, now, pepper); return { daily: D.view(u, now) }; });
+    }
+    if (route === "daily/answer") {
+      const { pepper } = await secret(), i = body.i, c = body.c;
+      let result = null;
+      return mutate(req, now, hNow, async u => {
+        if (D.ensure(u, now, pepper) || body.day !== u.dq.day) return json({ error: "It's a new day, so here's a fresh Daily 10.", daily: D.view(u, now) }, 409);
+        const r = D.answer(u, now, i, c); if (r.error) return bad(r.error);
+        if (r.pay) u.cash += r.pay;
+        if (r.finished) hist(u, { type: "study", text: `Daily 10: ${u.dq.right}/${D.PER} right. +€${u.dq.earned}${u.dq.bonus ? ` (incl. €${u.dq.bonus} streak bonus)` : ""}`, amt: u.dq.earned });
+        result = { correct: r.correct, pay: r.pay, fresh: r.fresh, finished: r.finished, again: !!r.again };
+        return { result, daily: D.view(u, now) };
+      });
     }
 
     if (route === "poker/tables") {
@@ -422,7 +450,7 @@ export default async function handler(req, context) {
         const r = await loadUser(k.slice(2)); if (!r) continue; const u = r.data;
         try {
           await settle(u, now, hNow); // evaluated for ranking only; each player saves their own record
-          rows.push({ name: u.name, av: u.av || null, eq: Math.round(await equity(u, now, hNow)), trades: u.stats.trades, liqs: u.stats.liqs, bk: u.bk.n || 0, best: Math.round(u.stats.best || 0), races: u.stats.races, open: u.pos.length });
+          rows.push({ name: u.name, av: u.av || null, streak: D.liveStreak(u, now), eq: Math.round(await equity(u, now, hNow)), trades: u.stats.trades, liqs: u.stats.liqs, bk: u.bk.n || 0, best: Math.round(u.stats.best || 0), races: u.stats.races, open: u.pos.length });
         } catch (e) { await logErr(`leaderboard ${u.key}`, e); }
       }
       rows.sort((a, b) => b.eq - a.eq);

@@ -66,14 +66,22 @@ export function majorOf(seed, w) {
   const m = { w, si, k, dir: pick[0], text: pick[1], size, log: pick[0] * Math.log(1 + size) };
   if (MJ.size > 200) MJ.clear(); MJ.set(key, m); return m;
 }
+// one-off stories set by hand (always in the future when added, so past prices never change).
+// The move is spread evenly over `mins` minutes so you can watch it climb, with the normal swings on top.
+export const EVENTS = [
+  { s: "TAPWELL", at: Date.UTC(2026, 11, 16, 14, 0), pct: 0.15, mins: 15, text: "BREAKING: Tapwell lands its biggest client yet. $TAPWELL is climbing." },
+].map(e => { const si = SYMS.findIndex(x => x.s === e.s), k = Math.floor((e.at - EPOCH) / TICK_MS), n = Math.max(1, Math.round(e.mins * 60000 / TICK_MS)); return { ...e, si, k, n, log: Math.log(1 + e.pct) }; });
+const eventAt = (si, k) => EVENTS.find(e => e.si === si && k >= e.k && k < e.k + e.n);
 // lasting effect of past big stories on where a market settles (fades by 30% a week)
 function majorShift(seed, si, h) {
   const k = h * TPH, w = Math.floor(k / WEEK); let sh = 0;
   for (let j = Math.max(0, w - 12); j <= w; j++) { const m = majorOf(seed, j); if (m.si === si && k >= m.k + RAMP) sh += m.log * Math.pow(0.7, w - j); }
+  for (const e of EVENTS) if (e.si === si && k >= e.k + e.n) sh += e.log * Math.pow(0.7, Math.max(0, Math.floor((k - e.k) / WEEK)));
   return sh;
 }
 // the news, if any, at tick k for symbol si. Depends only on the hash, so it can be scanned cheaply.
 export function newsAt(seed, si, k) {
+  for (const e of EVENTS) if (e.si === si && k === e.k) return { dir: 1, text: e.text, size: e.pct, big: true };
   const m = majorOf(seed, Math.floor(k / WEEK));
   if (m.si === si && k === m.k) return { dir: m.dir, text: m.text, size: m.size, big: true };
   if (m.si === si && k === m.k - 24 * TPH) return { dir: 0, text: `RUMOUR: something big is coming for $${SYMS[si].s} in the next day. Nobody knows which way.`, size: 0, teaser: true };
@@ -95,6 +103,8 @@ function muAt(seed, si, h) {
 // one step of the log-price for symbol si at tick k (k is the tick being produced)
 export function step(seed, si, k, x, h) {
   let r = THETA[si] * (muAt(seed, si, h) + majorShift(seed, si, h) - x) + SIG[si] * regime(seed, si, h) * G(seed, 10, si, k);
+  const ev = eventAt(si, k);
+  if (ev) { const hShift = majorShift(seed, si, h); r = THETA[si] * (muAt(seed, si, h) + hShift + ev.log * (k - ev.k) / ev.n - x) + SIG[si] * regime(seed, si, h) * G(seed, 10, si, k) + ev.log / ev.n; return x + r; }
   const m = majorOf(seed, Math.floor(k / WEEK));
   if (m.si === si && k >= m.k && k < m.k + RAMP) r += m.log * (k === m.k ? 0.6 : 0.4 / (RAMP - 1)); // 60% at once, the rest over 15 minutes
   else { const n = newsAt(seed, si, k); if (n && !n.teaser) r += n.dir * Math.log(1 + n.size); }

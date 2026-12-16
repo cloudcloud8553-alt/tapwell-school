@@ -317,6 +317,77 @@ footer{font-size:13px;color:var(--mut);text-align:center;margin-top:24px;font-we
   th,td{border-color:#999}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Daily 10 */
+.d10cardw{display:block}
+.d10card{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;background:linear-gradient(135deg,var(--mint2),var(--sun2));border:2px solid var(--mint);border-radius:22px;padding:14px 16px;text-decoration:none;color:var(--ink);box-shadow:0 5px 0 var(--mint);transition:transform .1s}
+.d10card.plain{background:var(--card);border-color:var(--line);box-shadow:0 5px 0 var(--line)}
+.d10card.done{border-color:var(--line);box-shadow:0 5px 0 var(--line);background:var(--card)}
+@media (hover:hover){.d10card:hover{transform:translateY(-2px)}}
+.d10card .what{display:flex;flex-direction:column;gap:2px}
+.d10card .eyebrow{color:var(--mint3);letter-spacing:.3px}
+.d10card strong{font:600 19px/1.2 var(--display)}
+.d10card .btn{--a:var(--mint);--a3:var(--mint3);--abtn:var(--mintbtn);--aink:var(--onc)}
+.d10ic{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;font-size:26px;background:var(--card);border:2px solid var(--line)}
+.d10face .avatar{display:block;border-radius:50%;box-shadow:0 0 0 3px var(--card)}
+.d10ini{display:grid;place-items:center;border-radius:50%;background:var(--mint);color:#fff;font:700 20px var(--display)}
+.d10rw{font:700 12.5px/1.35 var(--body);color:var(--mut)}
+@media (max-width:560px){.d10card{grid-template-columns:44px minmax(0,1fr);padding:14px}.d10card .btn{grid-column:1/-1;width:100%}.d10card strong{font-size:17.5px}}
+
+.d10{display:flex;flex-direction:column;gap:16px;max-width:720px;margin:0 auto;width:100%}
+.d10top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.d10dots{display:flex;gap:6px;flex-wrap:wrap}
+.d10dots i{width:16px;height:16px;border-radius:50%;background:var(--soft);border:2px solid var(--line)}
+.d10dots i.ok{background:var(--ok);border-color:var(--ok)}.d10dots i.no{background:var(--no);border-color:var(--no)}
+.d10dots i.cur{border-color:var(--a);background:var(--a2);box-shadow:0 0 0 3px var(--a2)}
+.d10cash{display:grid;justify-items:end;font:700 24px/1 var(--display);color:var(--mint3)}.d10cash small{font:800 11px var(--body);color:var(--mut);margin-top:3px}
+.d10q{display:flex;flex-direction:column;gap:14px;background:var(--card);border:2px solid var(--line);border-radius:24px;padding:20px;box-shadow:0 6px 0 var(--line);animation:pop .2s ease-out}
+.d10meta{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.d10q h2{font-size:clamp(20px,4.6vw,25px);line-height:1.25}
+.d10opts{display:grid;gap:10px}
+.d10o{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;min-height:56px;padding:10px 14px;border-radius:16px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:700 16px/1.35 var(--body);box-shadow:0 4px 0 var(--line);cursor:pointer;transition:transform .08s}
+.d10o b{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--a2);color:var(--a3);font:700 16px var(--display)}
+.d10o em{font-style:normal;font:800 20px var(--display)}
+.d10o:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+@media (hover:hover){.d10o:not(:disabled):hover{border-color:var(--a)}}
+.d10o.picked{border-color:var(--a);opacity:.7}
+.d10o.right{border-color:var(--ok);background:var(--ok2);box-shadow:0 4px 0 var(--ok)}.d10o.right b{background:var(--ok);color:#fff}.d10o.right em{color:var(--ok)}
+.d10o.wrong{border-color:var(--no);background:var(--no2);box-shadow:0 4px 0 var(--no)}.d10o.wrong b{background:var(--no);color:#fff}.d10o.wrong em{color:var(--no)}
+.d10o.dim{opacity:.55}
+.d10o:disabled{cursor:default}
+.d10ex{padding:12px 16px;border-radius:16px;border:2px solid var(--ok);background:var(--ok2)}.d10ex.no{border-color:var(--no);background:var(--no2)}
+.d10ex b{font:700 18px var(--display);color:var(--ok)}.d10ex.no b{color:var(--no)}.d10ex p{margin:4px 0 0;font-size:15.5px}
+.d10next{align-self:stretch}
+.d10hint{margin:0}
+.muted{color:var(--mut)}.small{font-size:14px}
+.d10pop{position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:90;padding:10px 20px;border-radius:99px;background:var(--ok);color:#fff;font:700 24px var(--display);box-shadow:0 10px 30px rgba(0,0,0,.25);pointer-events:none;animation:d10up 1.5s ease-out forwards}
+.d10pop.bad{background:var(--no);font-size:16px;top:auto;bottom:calc(80px + var(--safe-b));max-width:90vw;text-align:center;animation:d10fade 3.2s ease-out forwards}
+@keyframes d10up{0%{opacity:0;transform:translate(-50%,20px) scale(.8)}15%{opacity:1;transform:translate(-50%,0) scale(1.08)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-60px)}}
+@keyframes d10fade{0%,85%{opacity:1}100%{opacity:0}}
+.d10login{display:flex;flex-direction:column;gap:12px;background:var(--card);border:2px solid var(--line);border-radius:24px;padding:20px;box-shadow:0 6px 0 var(--line);max-width:460px}
+.d10login p{margin:0}
+.d10login label{display:flex;flex-direction:column;gap:4px;font:800 14px var(--body);color:var(--mut)}
+.d10login input{font:700 18px var(--body);padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.d10login input:focus{outline:none;border-color:var(--a)}
+.d10err{color:var(--no);font-weight:800;min-height:0}
+.d10done{display:flex;flex-direction:column;gap:14px;animation:pop .25s ease-out}
+.d10score{display:flex;align-items:baseline;gap:12px;justify-content:center;background:var(--card);border:2px solid var(--line);border-radius:24px;padding:18px;box-shadow:0 6px 0 var(--line)}
+.d10score b{font:700 64px/1 var(--display);color:var(--mint3)}.d10score b small{font-size:30px;color:var(--mut)}.d10score span{font:800 16px var(--body);color:var(--mut)}
+.d10sum{display:grid;gap:6px;background:var(--card);border:2px solid var(--line);border-radius:20px;padding:14px 16px}
+.d10sum div{display:flex;justify-content:space-between;gap:12px;font-weight:700}.d10sum span{color:var(--mut)}
+.d10sum .tot{border-top:2px dashed var(--line);padding-top:8px;font-size:18px}.d10sum .tot b{color:var(--mint3);font:700 22px var(--display)}
+.d10sum p{margin:2px 0 0}
+.d10streak{display:flex;gap:12px;align-items:center;background:var(--sun2);border:2px solid var(--sun);border-radius:20px;padding:12px 16px}
+.d10streak .fl{font-size:34px}.d10streak div{display:flex;flex-direction:column}.d10streak b{font:700 20px var(--display)}.d10streak div span{font-size:14px;color:var(--mut);font-weight:700}
+.d10unl{display:flex;flex-direction:column;gap:10px;align-items:flex-start;background:var(--violet2);border:2px solid var(--violet);border-radius:20px;padding:14px 16px}
+.d10unls{display:flex;gap:12px;flex-wrap:wrap}.d10u{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px}
+.d10unl .btn{--a:var(--violet);--a3:var(--violet3);--abtn:var(--violetbtn);--aink:var(--onc)}
+.d10tmr{font:600 17px var(--display);text-align:center;margin:0}
+.d10rev{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:12px 16px}
+.d10rev summary{cursor:pointer;font:600 17px var(--display)}
+.d10rq{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-top:2px solid var(--line);margin-top:8px}
+.d10rq .yours{color:var(--no);font-weight:700}.d10rq .ans{color:var(--ok);font-weight:800}.d10rq p{margin:0;font-size:14.5px;color:var(--mut)}
+.d10btns{display:flex;flex-wrap:wrap;gap:10px}
 </style>
 <style>
 /* ---------- past papers ---------- */
@@ -440,6 +511,7 @@ footer{font-size:13px;color:var(--mut);text-align:center;margin-top:24px;font-we
 <div class="tlink-row"><a class="tlink" href="/trading/" title="Trading simulations and accounting games">Trading &amp; games &#8599;</a></div>
 <script src="papers.js?v=13"></script>
 <script src="papers2.js?v=13"></script>
-<script src="app.js?v=14"></script>
+<script src="/trading/avatar.js?v=3"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

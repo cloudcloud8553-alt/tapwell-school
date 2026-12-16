@@ -89,6 +89,7 @@ let cleanup = null;
 async function route() {
   if (cleanup) { cleanup(); cleanup = null; }
   const h = decodeURIComponent(location.hash.slice(1)) || "home";
+  if (h === "daily") { setAccent("mint"); renderDaily(); window.scrollTo({ top: 0 }); return; }
   const [slug, part, ...rest] = h.split("--");
   const mod = allModules().find(m => m.slug === slug);
   if (!mod) { setAccent("violet"); renderHome(); window.scrollTo({ top: 0 }); return; }
@@ -120,6 +121,7 @@ function renderHome() {
     extra: `<a class="playbox" href="/trading/exchange/"><span class="pb-live">● LIVE</span><span class="pb-t">🎮 Tapwell Exchange</span><span class="pb-s">The class trading game. Live market, races every 5 minutes.</span><span class="pb-row"><span class="pb-l" id="pbl"></span><span class="pb-go">Play ▸</span></span></a>
       <div class="sems" role="group" aria-label="Semester">${CAT.semesters.map(s => `<button class="sem" data-sem="${s.id}" aria-pressed="${s.id === sem.id}">${esc(s.label.replace("Year ", "Y").replace(" · Semester ", " · S"))}${s.id === CAT.current ? "<small>now</small>" : ""}</button>`).join("")}</div>`
   }), `
+    <div id="d10card" class="d10cardw">${dailyCardHTML(null)}</div>
     ${upcoming.length ? `<section class="stack"><h2>Up next</h2><div class="upnext">${upcoming.map(({ m, t }) => {
       const { date, exact } = parseDate(t.date);
       return `<a class="un" href="#${m.slug}--${t.id}" style="--a:var(--${m.color});--a2:var(--${m.color}2);--a3:var(--${m.color}3);--abtn:var(--${m.color}btn);--aink:${m.color === "sun" ? "var(--sunink)" : "var(--onc)"}">
@@ -132,6 +134,7 @@ function renderHome() {
       <div class="grid">${mods.map(moduleCard).join("")}</div></section>`);
   app.querySelectorAll("[data-sem]").forEach(b => b.onclick = () => { store.set("sem", b.dataset.sem); renderHome(); });
   playLeader();
+  dailyCard();
   fillProgress(app);
 }
 // who's top of the Exchange, shown in the banner's game box (cached for 2 minutes to save requests)
@@ -141,6 +144,140 @@ async function playLeader() {
   try { const c = JSON.parse(sessionStorage.getItem("pbl") || "null"); if (c && Date.now() - c.t < 120000) return show(c.lb); } catch (e) {}
   try { const r = await fetch("/trading/api/leaderboard"), lb = await r.json(); sessionStorage.setItem("pbl", JSON.stringify({ t: Date.now(), lb })); show(lb); } catch (e) {}
 }
+// ---------- Daily 10: ten Semester 2 questions a day, marked by the Exchange server, paid into your Exchange wallet ----------
+const EXAPI = "/trading/api/";
+const exTok = {
+  get() { try { return JSON.parse(localStorage.getItem("arc.ex.token")) || null; } catch (e) { return null; } },
+  set(t) { try { t ? localStorage.setItem("arc.ex.token", JSON.stringify(t)) : localStorage.removeItem("arc.ex.token"); } catch (e) {} },
+};
+async function exApi(path, body) {
+  const t = exTok.get();
+  let r;
+  try { r = await fetch(EXAPI + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", ...(t ? { "x-ex-token": t } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { const err = new Error("Couldn't reach the Exchange. Check your connection and try again."); err.status = 0; throw err; }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const err = new Error(j.error || "Something went wrong on the Exchange. Try again."); err.status = r.status; err.data = j; throw err; }
+  return j;
+}
+const D10_REWARDS = "€15 per right answer · streak bonus up to €50 (5+ right) · unlock face extras";
+const exFace = (av, name, size) => window.AV ? AV.svg(AV.of(av, name), size) : `<span class="d10ini" style="width:${size}px;height:${size}px">${esc((name || "?").trim()[0] || "?")}</span>`;
+// the home-page card: s = GET study result, null while loading, false when logged out
+function dailyCardHTML(s) {
+  if (s === false) return `<a class="d10card" href="#daily"><span class="d10ic">📚</span><span class="what"><span class="eyebrow">DAILY 10 · EARN EXCHANGE MONEY</span><strong>Log in with your Exchange name + PIN to earn</strong><span class="d10rw">${D10_REWARDS}</span></span><span class="btn small">Log in</span></a>`;
+  if (!s) return `<a class="d10card" href="#daily"><span class="d10ic">📚</span><span class="what"><span class="eyebrow">DAILY 10</span><strong>Ten Semester 2 questions a day</strong><span class="d10rw">${D10_REWARDS}</span></span><span class="btn small">Open</span></a>`;
+  const t = s.today || {}, streak = s.streak ? `🔥 ${s.streak}-day streak` : "No streak yet";
+  const title = t.done ? `Done for today ✓ ${t.right}/10 right · €${t.earned}` : t.answered ? `Today's 10: ${t.answered}/10 done · €${t.earned} so far` : "Today's 10 are ready";
+  const btn = t.done ? `<span class="btn small ghost">Back tomorrow</span>` : `<span class="btn small">${t.answered ? "Continue" : "Start"}</span>`;
+  return `<a class="d10card${t.done ? " done" : ""}" href="#daily"><span class="d10face">${exFace(s.av, s.name, 48)}</span><span class="what"><span class="eyebrow">DAILY 10 · ${esc(streak)}</span><strong>${esc(title)}</strong><span class="d10rw">${D10_REWARDS}</span></span>${btn}</a>`;
+}
+async function dailyCard() {
+  const el = document.getElementById("d10card"); if (!el) return;
+  if (!exTok.get()) { el.innerHTML = dailyCardHTML(false); return; }
+  try { const s = await exApi("study"); if (document.getElementById("d10card") === el) el.innerHTML = dailyCardHTML(s); }
+  catch (e) { if (e.status === 401) { exTok.set(null); el.innerHTML = dailyCardHTML(false); } }
+}
+
+const D10 = { d: null, reveal: null, last: null, fresh: [], busy: false };
+function renderDaily() {
+  document.title = "Daily 10 · Tapwell Study";
+  page(banner({ title: "Daily 10", sub: "Ten Semester 2 questions a day. Earn Tapwell Exchange money, keep your streak going, unlock face extras.", crumbs: [["Your library", "home"]] }), `<section id="d10" class="d10"><p class="muted">Loading today's questions…</p></section>`);
+  D10.reveal = null; D10.last = null; D10.fresh = [];
+  d10Load();
+}
+const d10El = () => document.getElementById("d10");
+async function d10Load() {
+  if (!exTok.get()) return d10Login();
+  try { const j = await exApi("daily"); D10.d = j.daily; d10Draw(); }
+  catch (e) { if (e.status === 401) { exTok.set(null); d10Login(); } else d10Error(e.message); }
+}
+function d10Error(msg) {
+  const el = d10El(); if (!el) return;
+  el.innerHTML = `<div class="d10card plain"><span class="d10ic">⚠️</span><span class="what"><strong>${esc(msg)}</strong></span><button class="btn small" id="d10retry">Try again</button></div>`;
+  el.querySelector("#d10retry").onclick = () => { el.innerHTML = `<p class="muted">Loading…</p>`; d10Load(); };
+}
+function d10Login(msg) {
+  const el = d10El(); if (!el) return;
+  el.innerHTML = `<form class="d10login" autocomplete="on">
+    <h2>Log in to earn</h2><p>Use your <b>Tapwell Exchange</b> name and 4-digit PIN. Everything you earn goes straight into your Exchange wallet.</p>
+    <label>Name<input name="n" autocomplete="username" maxlength="24" required></label>
+    <label>PIN<input name="p" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" required></label>
+    <button class="btn" type="submit">Log in and start</button><p class="d10err" role="alert">${msg ? esc(msg) : ""}</p>
+    <p class="muted small">No account yet? <a href="/trading/exchange/">Join the Exchange</a> (takes 10 seconds), then come back here.</p>
+    <p class="d10rw">${D10_REWARDS}</p></form>`;
+  const f = el.querySelector("form");
+  f.onsubmit = async ev => {
+    ev.preventDefault(); const b = f.querySelector("button"); b.disabled = true; f.querySelector(".d10err").textContent = "";
+    try { const j = await exApi("login", { name: f.n.value.trim(), pin: f.p.value.trim() }); exTok.set(j.token); d10Load(); }
+    catch (e) { b.disabled = false; f.querySelector(".d10err").textContent = e.message; }
+  };
+}
+function d10Dots(d, cur) {
+  return d.qs.map((q, i) => `<i class="${q.c != null ? (q.c === q.a ? "ok" : "no") : i === cur ? "cur" : ""}"></i>`).join("");
+}
+function d10Draw() {
+  const el = d10El(), d = D10.d; if (!el || !d) return;
+  let i = D10.reveal;
+  if (i == null) i = d.qs.findIndex(q => q.c == null && !q.gone);
+  if (i < 0 || (d.done && D10.reveal == null)) return d10Done();
+  const q = d.qs[i], shown = q.c != null, ok = shown && q.c === q.a, lastQ = d.qs.every((x, k) => k === i || x.c != null);
+  el.innerHTML = `<div class="d10top"><div class="d10dots" aria-label="Question ${i + 1} of ${d.qs.length}">${d10Dots(d, i)}</div><span class="d10cash">€${d.earned}<small>earned today</small></span></div>
+    <article class="d10q">
+      <div class="d10meta"><span class="pill">${esc(q.mod || "")}</span><span class="eyebrow">Question ${i + 1} of ${d.qs.length}</span>${d.streak ? `<span class="eyebrow">🔥 ${d.streak}</span>` : ""}</div>
+      <h2>${esc(q.q)}</h2>
+      <div class="d10opts">${q.o.map((t, k) => `<button class="d10o${shown ? (k === q.a ? " right" : k === q.c ? " wrong" : " dim") : ""}" data-c="${k}" ${shown ? "disabled" : ""}><b>${"ABCD"[k]}</b><span>${esc(t)}</span>${shown && k === q.a ? `<em>✓</em>` : shown && k === q.c ? `<em>✗</em>` : ""}</button>`).join("")}</div>
+      ${shown ? `<div class="d10ex ${ok ? "ok" : "no"}"><b>${ok ? `Right! +€${d.pay}` : "Not quite"}</b><p>${esc(q.e || "")}</p></div>
+        <button class="btn d10next" id="d10next">${lastQ ? "See your score →" : "Next question →"}</button>` : `<p class="muted small d10hint">One go per question. €${d.pay} for each right answer.</p>`}
+    </article>`;
+  if (!shown) el.querySelectorAll(".d10o").forEach(b => b.onclick = () => d10Answer(i, +b.dataset.c, b));
+  else { const n = el.querySelector("#d10next"); n.onclick = () => { D10.reveal = null; d10Draw(); window.scrollTo({ top: 0, behavior: "smooth" }); }; n.focus({ preventScroll: true }); }
+}
+async function d10Answer(i, c, btn) {
+  if (D10.busy) return; D10.busy = true;
+  const el = d10El(); el.querySelectorAll(".d10o").forEach(b => b.disabled = true); btn.classList.add("picked");
+  try {
+    const j = await exApi("daily/answer", { day: D10.d.day, i, c });
+    D10.d = j.daily; D10.reveal = i; D10.last = j.result;
+    if (j.result && j.result.fresh && j.result.fresh.length) D10.fresh.push(...j.result.fresh);
+    d10Draw();
+    if (j.result && j.result.correct) d10Pop(`+€${D10.d.pay}`);
+  } catch (e) {
+    if (e.status === 409 && e.data && e.data.daily) { D10.d = e.data.daily; D10.reveal = null; d10Draw(); d10Pop("New day, new 10!"); }
+    else if (e.status === 401) { exTok.set(null); d10Login("You've been logged out. Log in again to keep going."); }
+    else { el.querySelectorAll(".d10o").forEach(b => b.disabled = false); btn.classList.remove("picked"); d10Pop(e.message, true); }
+  } finally { D10.busy = false; }
+}
+function d10Pop(text, bad) {
+  const p = document.createElement("div"); p.className = "d10pop" + (bad ? " bad" : ""); p.textContent = text; document.body.appendChild(p);
+  setTimeout(() => p.remove(), bad ? 3200 : 1500);
+}
+function d10Done() {
+  const el = d10El(), d = D10.d, last = D10.last || {};
+  const fromAnswers = d.right * d.pay, skipped = d.done && !d.bonus && d.right < (d.bonusMin || 5);
+  const got = (d.unlocks || []).filter(u => u.got), next = (d.unlocks || []).find(u => !u.got);
+  const fresh = D10.fresh.length ? D10.fresh : [];
+  el.innerHTML = `<div class="d10done">
+    <div class="d10score"><b>${d.right}<small>/${d.qs.length}</small></b><span>right today</span></div>
+    <div class="d10sum">
+      <div><span>Right answers</span><b>${d.right} × €${d.pay} = €${fromAnswers}</b></div>
+      <div><span>Streak bonus</span><b>${d.bonus ? `€${d.bonus}` : "—"}</b></div>
+      <div class="tot"><span>Earned today</span><b>€${d.earned}</b></div>
+      ${skipped ? `<p class="muted small">The streak bonus needs ${d.bonusMin || 5}+ right (you got ${d.right}). Your streak still counts.</p>` : ""}
+    </div>
+    <div class="d10streak"><span class="fl">🔥</span><div><b>${d.streak ? `${d.streak}-day streak` : "Streak started"}</b><span>Best: ${d.best} · ${d.days} Daily 10${d.days === 1 ? "" : "s"} done · ${d.correct} right in total</span></div></div>
+    ${fresh.length ? `<div class="d10unl"><h3>✨ New face extra${fresh.length > 1 ? "s" : ""} unlocked!</h3>
+      <div class="d10unls">${fresh.map(u => `<span class="d10u">${window.AV ? AV.svg(d10Demo(u), 56) : ""}<b>${esc(u.name)}</b></span>`).join("")}</div>
+      <a class="btn" href="/trading/exchange/">Show off your new look ▸</a></div>` : ""}
+    <p class="muted small">${got.length}/${(d.unlocks || []).length} face extras earned${next ? ` · next: <b>${esc(next.name)}</b> (${esc(next.need)})` : ""}</p>
+    <p class="d10tmr">Come back tomorrow for a new 10. Miss a day and the streak resets.</p>
+    <details class="d10rev"><summary>Review today's answers</summary>${d.qs.map((q, k) => q.gone ? "" : `<div class="d10rq ${q.c === q.a ? "ok" : "no"}"><span class="eyebrow">${k + 1} · ${esc(q.mod || "")}</span><b>${esc(q.q)}</b>
+      ${q.c !== q.a ? `<span class="yours">Your answer: ${esc(q.o[q.c] ?? "")}</span>` : ""}<span class="ans">✓ ${esc(q.o[q.a] ?? "")}</span><p>${esc(q.e || "")}</p></div>`).join("")}</details>
+    <div class="row d10btns"><a class="btn ghost" href="#home">Back to the library</a><a class="btn ghost" href="/trading/exchange/">Open the Exchange</a></div>
+  </div>`;
+  if (last.finished) d10Pop(`+€${d.earned} today`);
+  D10.last = null;
+}
+// a neutral face wearing the item, to preview an unlock
+function d10Demo(u) { const av = [2, 0, 2, 2, 1, 0, 1, 0, 0, 0, 0, 6, 7]; av[u.f] = u.v; return av; }
 function moduleCard(m) {
   const live = (m.pack && (m.tests || []).length) || m.papers;
   const next = (m.tests || []).filter(t => !t.done && (daysUntil(t.until || t.date) >= 0 || !parseDate(t.date).exact)).sort((a, b) => parseDate(a.date).date - parseDate(b.date).date)[0];
