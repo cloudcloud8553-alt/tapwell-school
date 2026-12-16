@@ -70,6 +70,7 @@ export function majorOf(seed, w) {
 // The move is spread evenly over `mins` minutes so you can watch it climb, with the normal swings on top.
 export const EVENTS = [
   { s: "TAPWELL", at: Date.UTC(2026, 11, 16, 13, 0), pct: 0.15, mins: 15, text: "BREAKING: Tapwell lands its biggest client yet. $TAPWELL is climbing." },
+  { s: "PINT", at: Date.UTC(2026, 11, 16, 14, 15), pct: 0.20, mins: 15, text: "BREAKING: Students' Union announces €2 pints all week. $PINT is surging." },
 ].map(e => { const si = SYMS.findIndex(x => x.s === e.s), k = Math.floor((e.at - EPOCH) / TICK_MS), n = Math.max(1, Math.round(e.mins * 60000 / TICK_MS)); return { ...e, si, k, n, log: Math.log(1 + e.pct) }; });
 const eventAt = (si, k) => EVENTS.find(e => e.si === si && k >= e.k && k < e.k + e.n);
 // lasting effect of past big stories on where a market settles (fades by 30% a week)
