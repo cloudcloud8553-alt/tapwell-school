@@ -50,12 +50,32 @@ async function ensureMarket(now) {
       const { px, x: xe } = E.hourTicks(seed, h, x), v = { c: E.candleOf(px), xs: x, x: xe };
       HC.set(h, v); TK.set(h, px); (days[dayOf(h)] ||= {})[h] = v; x = xe;
     }
-    for (const [d, hours] of Object.entries(days)) { const old = (await S().get(`${MK}d${d}`))?.data || {}; await S().set(`${MK}d${d}`, { ...old, ...hours }); }
-    PTR = { h: hNow - 1, x }; await S().set(MK + "ptr", PTR);
+    for (const [d, hours] of Object.entries(days)) await mergeDay(d, hours);
+    PTR = { h: hNow - 1, x };
+    // never move the stored pointer backwards (two requests can be catching up at once)
+    for (let i = 0; i < 6; i++) { const cur = await S().get(MK + "ptr"); if (cur && cur.data.h >= PTR.h) break;
+      const w = await S().set(MK + "ptr", PTR, cur ? { onlyIfMatch: cur.etag } : { onlyIfNew: true }); if (w.modified !== false) break; }
   }
   return hNow;
 }
-async function hourInfo(h) { if (!HC.has(h)) await loadDay(dayOf(h)); return HC.get(h); }
+// add hours to a day's file without overwriting hours another request saved at the same moment
+async function mergeDay(d, hours) {
+  for (let i = 0; i < 6; i++) {
+    const cur = await S().get(`${MK}d${d}`);
+    const w = await S().set(`${MK}d${d}`, { ...(cur?.data || {}), ...hours }, cur ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
+    if (w.modified !== false) return;
+  }
+}
+// an hour's candles; if one ever went missing from storage, rebuild it (the market is deterministic, so it comes out identical)
+async function hourInfo(h) {
+  if (!HC.has(h)) await loadDay(dayOf(h));
+  if (!HC.has(h) && h >= 0 && PTR && h <= PTR.h) {
+    const { seed } = await secret(), xs = h === 0 ? E.x0() : (await hourInfo(h - 1)).x;
+    const { px, x } = E.hourTicks(seed, h, xs), v = { c: E.candleOf(px), xs, x };
+    HC.set(h, v); await mergeDay(dayOf(h), { [h]: v }); await logErr("repair", new Error(`rebuilt missing market hour ${h}`));
+  }
+  return HC.get(h);
+}
 // all 360 prices of hour h (the current hour is computed in full but only ever served up to now)
 async function hourPx(h, hNow) {
   if (TK.has(h) && h < hNow) return TK.get(h);
@@ -119,8 +139,8 @@ async function tableCached(id) { const c = TBC.get(id); if (c && Date.now() - c.
 async function withTable(id, now, fn, { saveIfTicked = true } = {}) {
   for (let i = 0; i < 8; i++) {
     const { T, etag } = await readTable(id);
-    const tk = P.tick(T, now, rand);
-    const out = fn ? await fn(T) : null;
+    let tk, out;
+    try { tk = P.tick(T, now, rand); out = fn ? await fn(T) : null; } catch (e) { e.engine = true; throw e; }
     if (out && out.error) { if (tk.changed && saveIfTicked) await save(T, etag, tk); return out; }
     const dirty = tk.changed || (out && out.dirty);
     if (!dirty) { TBC.set(id, { t: Date.now(), T }); return out || {}; }
@@ -142,7 +162,26 @@ async function credit(key, amt, text) {
     if (await saveUser(u, r.etag)) return;
   }
 }
-const pokerChips = async u => u.atTable ? P.chipsOf(await tableCached(u.atTable), u.key) : 0;
+const pokerChips = async u => { if (!u.atTable) return 0; try { return P.chipsOf(await tableCached(u.atTable), u.key); } catch (e) { await logErr("chips", e); return 0; } };
+// a table whose state the engine can't handle: hand everyone back what they had on it (stack plus anything in an unfinished hand) and start it fresh
+async function rescueTable(id, e) {
+  await logErr(`table ${id}`, e);
+  const meta = P.TABLES.find(t => t.id === id);
+  for (let i = 0; i < 8; i++) {
+    const r = await S().get(`pk/${id}`); if (!r) return;
+    const T = r.data, H = T.hand, pay = [];
+    (T.seats || []).forEach((s, j) => { if (!s || !s.key) return; let amt = +s.stack || 0;
+      try { if (H && !H.ended && H.dealt && H.dealt[j]) amt += +H.contrib[j] || 0; } catch (x) {}
+      if (amt > 0) pay.push({ key: s.key, amt }); });
+    const F = P.newTable(id, meta.name); F.handNo = +T.handNo || 0; F.log = [{ t: Date.now(), text: "The table was reset after a glitch. Everyone's chips went back to their wallets." }];
+    const w = await S().set(`pk/${id}`, F, { onlyIfMatch: r.etag }); if (w.modified === false) continue;
+    TBC.delete(id);
+    for (const p of pay) await credit(p.key, p.amt, `€${p.amt} back from ${meta.name} (table reset)`);
+    return;
+  }
+}
+// run a table operation; if the engine itself throws, rescue the table and try once more on the fresh one
+async function safeTable(id, f) { try { return await f(); } catch (e) { if (!e.engine) throw e; await rescueTable(id, e); return f(); } }
 
 /* ---------- users ---------- */
 const keyOf = n => String(n).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -157,7 +196,7 @@ async function settle(u, now, hNow) {
   let ch = false; const sea = E.seasonOf(now), k = E.tickAt(now);
   if ((u.v || 1) < 2) { fresh(u, sea.id); u.v = 2; hist(u, { type: "season", text: "The Exchange relaunched with new markets: $TUS, $PINT, $TAPWELL and $STUDY. Everyone's back to €10,000." }); return true; }
   if (u.season !== sea.id) { (u.past ||= []).push({ season: u.season, eq: Math.round(await equity(u, now, hNow, true)) }); fresh(u, sea.id); hist(u, { type: "season", text: `New season: ${sea.label}. Everyone's back to €${E.START_CASH.toLocaleString("en-IE")}.` }); return true; }
-  if (u.atTable && now - (u.atSince || 0) > 20000) { const T = await tableCached(u.atTable); if (!T.seats.some(x => x && x.key === u.key)) { u.atTable = null; ch = true; } }
+  if (u.atTable && now - (u.atSince || 0) > 20000) { try { const T = await tableCached(u.atTable); if (!T.seats.some(x => x && x.key === u.key)) { u.atTable = null; ch = true; } } catch (e) { await logErr("settle-table", e); } }
   for (const p of u.pos.slice()) {
     const si = E.SYMS.findIndex(s => s.s === p.s), kx = await firstCross(si, p.chk ?? p.t0, k, p.liq, p.dir, hNow);
     if (kx != null) { u.pos = u.pos.filter(q => q !== p); u.stats.liqs++; hist(u, { type: "liq", text: `Liquidated: ${p.dir > 0 ? "long" : "short"} $${p.s} ${p.lev}x`, amt: -(p.m + p.fee), at: E.tickTime(kx) }); ch = true; }
@@ -189,6 +228,9 @@ async function meView(u, now, hNow) {
 /* ---------- http ---------- */
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
+const errInfo = e => ({ msg: String((e && e.message) || e).slice(0, 300), at: String((e && e.stack) || "").split("\n").slice(1, 6).map(x => x.trim().replace(/^at /, "").replace(/\(?\/var\/task\//, "(")) });
+// keep the last 25 problems so they can be read at /trading/api/diag
+async function logErr(where, e) { console.error(where, e); try { const cur = await S().get("diag/err"); await S().set("diag/err", [{ t: Date.now(), where, ...errInfo(e) }, ...(cur?.data || [])].slice(0, 25)); } catch (x) {} }
 async function auth(req) {
   const t = req.headers.get("x-ex-token"); if (!t || t.length > 64) return null;
   const ti = await S().get(`t/${t}`); if (!ti) return null;
@@ -210,6 +252,7 @@ export default async function handler(req, context) {
   const now = Date.now();
   let body = {};
   if (req.method === "POST") { try { body = await req.json(); } catch (e) { return bad("Bad request."); } }
+  if (route === "diag") return diag(now);
   try {
     const hNow = await ensureMarket(now);
     const season = E.seasonOf(now);
@@ -308,7 +351,7 @@ export default async function handler(req, context) {
 
     if (route === "poker/tables") {
       const out = [];
-      for (const t of P.TABLES) { const r = await withTable(t.id, now, null); const T = await tableCached(t.id);
+      for (const t of P.TABLES) { await safeTable(t.id, () => withTable(t.id, now, null)); const T = await tableCached(t.id);
         out.push({ id: t.id, name: t.name, sb: T.sb, bb: T.bb, seats: T.seats.map(x => x ? { name: x.name, stack: x.stack } : null), playing: !!(T.hand && !T.hand.ended), handNo: T.handNo }); }
       const a = await auth(req);
       return json({ now, tables: out, min: P.MIN_BUY, max: P.MAX_BUY, cash: a ? a.u.cash : null, atTable: a ? a.u.atTable || null : null });
@@ -316,8 +359,8 @@ export default async function handler(req, context) {
     if (route === "poker/table") {
       const id = url.searchParams.get("id"); if (!P.TABLES.some(t => t.id === id)) return bad("No such table.", 404);
       const a = await auth(req); let T;
-      await withTable(id, now, t => { T = t; return null; });
-      return json({ now, table: P.view(T, a ? a.u.key : null, now), cash: a ? a.u.cash : null });
+      const view = await safeTable(id, async () => { await withTable(id, now, t => { T = t; return null; }); try { return P.view(T, a ? a.u.key : null, now); } catch (e) { e.engine = true; throw e; } });
+      return json({ now, table: view, cash: a ? a.u.cash : null });
     }
     if (route === "poker/join") {
       const id = body.id, buy = Math.round(+body.buyin);
@@ -331,14 +374,14 @@ export default async function handler(req, context) {
       });
       if (r1.status !== 200) return r1;
       const a = await auth(req), key = a.u.key, name = a.u.name;
-      const out = await withTable(id, now, T => {
+      const out = await safeTable(id, () => withTable(id, now, T => {
         if (T.seats.some(x => x && x.key === key)) return { error: "You're already at this table." };
         let i = Number.isInteger(body.seat) && body.seat >= 0 && body.seat < P.SEATS && !T.seats[body.seat] ? body.seat : T.seats.findIndex(x => !x);
         if (i < 0) return { error: "That table's full." };
         T.seats[i] = { key, name, stack: buy, joined: now, timeouts: 0 }; T.log.unshift({ t: now, text: `${name} sits down with €${buy}` });
         if (!T.hand || T.hand.ended) T.next = Math.max(T.next, now + 2500);
         return { dirty: true, seat: i };
-      });
+      }));
       if (out.error) { await credit(key, buy, `Buy-in refunded: ${out.error}`); return bad(out.error, 409); }
       return json({ ok: true, seat: out.seat });
     }
@@ -346,12 +389,12 @@ export default async function handler(req, context) {
       const a = await auth(req); if (!a) return bad("Please log in again.", 401);
       const id = body.id, key = a.u.key; if (!P.TABLES.some(t => t.id === id)) return bad("No such table.", 404);
       let cash = 0;
-      const out = await withTable(id, now, T => {
+      const out = await safeTable(id, () => withTable(id, now, T => {
         const i = T.seats.findIndex(x => x && x.key === key); if (i < 0) return { error: "You're not at this table." };
         if (route === "poker/act") { T.seats[i].timeouts = 0; const e = P.act(T, i, body.action, body.to, now); return e ? { error: e } : { dirty: true }; }
         if (route === "poker/back") { T.seats[i].sitOut = false; T.seats[i].timeouts = 0; return { dirty: true }; }
         const { amt } = P.leave(T, key, now); cash = amt; return { dirty: true };
-      });
+      }));
       if (out.error) return bad(out.error, 409);
       if (route === "poker/leave") await credit(key, cash, `Left the table with €${cash}`);
       return json({ ok: true, cashed: route === "poker/leave" ? cash : undefined });
@@ -363,8 +406,10 @@ export default async function handler(req, context) {
       const rows = [];
       for (const k of await S().keys("u/")) {
         const r = await loadUser(k.slice(2)); if (!r) continue; const u = r.data;
-        await settle(u, now, hNow); // evaluated for ranking only; each player saves their own record
-        rows.push({ name: u.name, eq: Math.round(await equity(u, now, hNow)), trades: u.stats.trades, liqs: u.stats.liqs, bk: u.bk.n || 0, best: Math.round(u.stats.best || 0), races: u.stats.races, open: u.pos.length });
+        try {
+          await settle(u, now, hNow); // evaluated for ranking only; each player saves their own record
+          rows.push({ name: u.name, eq: Math.round(await equity(u, now, hNow)), trades: u.stats.trades, liqs: u.stats.liqs, bk: u.bk.n || 0, best: Math.round(u.stats.best || 0), races: u.stats.races, open: u.pos.length });
+        } catch (e) { await logErr(`leaderboard ${u.key}`, e); }
       }
       rows.sort((a, b) => b.eq - a.eq);
       const data = { ts: now, season, rows: rows.slice(0, 100), players: rows.length };
@@ -377,7 +422,41 @@ export default async function handler(req, context) {
 
     return bad("Not found.", 404);
   } catch (e) {
-    console.error(e);
-    return bad("Something went wrong on the Exchange. Try again.", 500);
+    await logErr(route, e);
+    return bad(`Something went wrong on the Exchange. Try again. (${String((e && e.message) || e).slice(0, 90)})`, 500);
   }
+}
+
+// health check: runs every part of the Exchange on copies and reports what fails (no PINs, tokens or cards are shown)
+async function diag(now) {
+  const out = { now: new Date(now).toISOString(), checks: [] };
+  const chk = async (name, f) => { try { out.checks.push({ name, ok: true, ...((await f()) || {}) }); } catch (e) { out.checks.push({ name, ok: false, ...errInfo(e) }); } };
+  let hNow = null;
+  await chk("secret", async () => { await secret(); });
+  await chk("market clock", async () => { hNow = await ensureMarket(now); return { hour: hNow, ptr: PTR && PTR.h }; });
+  if (hNow != null) {
+    for (let d = 0; d <= dayOf(Math.max(0, hNow - 1)); d++) await chk(`market day ${d}`, async () => {
+      const r = await S().get(`${MK}d${d}`), have = new Set(Object.keys(r?.data || {}).map(Number)), missing = [];
+      for (let h = d * 24; h < Math.min(d * 24 + 24, hNow); h++) if (!have.has(h)) missing.push(h);
+      return { hours: have.size, missing };
+    });
+    await chk("market view", async () => { await marketView(now, null, hNow); });
+    await chk("races", async () => { await raceView(now); });
+  }
+  for (const t of P.TABLES) await chk(`table ${t.id}`, async () => {
+    const { T } = await readTable(t.id), C = JSON.parse(JSON.stringify(T));
+    P.tick(C, now, rand); P.view(C, null, now); C.seats.forEach(s => s && P.chipsOf(C, s.key));
+    return { seated: T.seats.filter(Boolean).length, hand: T.hand ? { no: T.hand.no, stage: T.hand.stage, ended: T.hand.ended, toAct: T.hand.toAct } : null };
+  });
+  if (hNow != null) {
+    let keys = []; await chk("user list", async () => { keys = await S().keys("u/"); return { users: keys.length }; });
+    for (const k of keys) await chk(`user ${k.slice(2)}`, async () => {
+      const r = await loadUser(k.slice(2)); if (!r) return { gone: true };
+      const u = JSON.parse(JSON.stringify(r.data)); await settle(u, now, hNow); await equity(u, now, hNow);
+      return { v: u.v || 1, pos: (u.pos || []).length, bets: (u.bets || []).length, atTable: u.atTable || null };
+    });
+  }
+  await chk("error log", async () => ({ recent: (await S().get("diag/err"))?.data || [] }));
+  out.ok = out.checks.every(c => c.ok);
+  return json(out);
 }

@@ -81,7 +81,7 @@ async function authScreen(mode = "join") {
     <div class="panel glow auth">
       <div class="seg" role="tablist"><button aria-pressed="${mode === "join"}" data-m="join">New player</button><button aria-pressed="${mode === "login"}" data-m="login">I have an account</button></div>
       <label class="note" for="nm">Name on the leaderboard</label><input id="nm" maxlength="16" autocomplete="username" placeholder="e.g. Ciara K" value="${esc(A.store.get("ex.name", ""))}">
-      <label class="note" for="pn">4-digit PIN</label><input id="pn" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="${mode === "join" ? "new-password" : "current-password"}" placeholder="••••">
+      <label class="note" for="pn">4-digit PIN</label><input id="pn" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="${mode === "join" ? "new-password" : "current-password"}" placeholder="••••">
       ${mode === "join" ? `<p class="note">Pick a new PIN just for this game. Don't use your bank card PIN.</p>` : ""}
       <p class="err" id="er"></p>
       <button class="btn big wide" id="go">${mode === "join" ? "Join the Exchange ▸" : "Log in ▸"}</button>
