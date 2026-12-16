@@ -23,7 +23,6 @@
   const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f))); return `rgb(${c(16)},${c(8)},${c(0)})`; };
   const ok = av => Array.isArray(av) && av.length === N.length && av.every((x, i) => Number.isInteger(x) && x >= 0 && x < N[i]);
   const fix = av => N.map((n, i) => { const x = Array.isArray(av) ? +av[i] : 0; return Number.isInteger(x) ? ((x % n) + n) % n : 0; });
-  function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function random(seed) {
     let s = seed == null ? (Math.random() * 2 ** 32) >>> 0 : seed;
     const r = n => { s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0; s ^= s >>> 13; return s % n; };
@@ -32,10 +31,13 @@
     if (r(3)) av[9] = 0; if (r(2)) av[10] = 0; if (r(4) === 0) av[3] = 10 + r(4); else av[3] = r(10); if (av[4] === 7 && r(2)) av[4] = 1;
     return av;
   }
-  const of = (av, name) => ok(av) ? av : random(hash(name || "player"));
+  // no face made yet: a plain silhouette (null), until they open the maker
+  const of = av => ok(av) ? av : null;
+  const BASE = [2, 0, 2, 2, 0, 0, 1, 0, 0, 0, 0, 6, 7]; // where the maker starts for someone with no face yet
 
   let uid = 0;
   function svg(av, size = 48, vb = "0 0 100 100") {
+    if (av == null) return `<svg class="avatar blank" width="${size}" height="${size}" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#2a3142"/><circle cx="50" cy="40" r="17" fill="#5b6478"/><path d="M18 92C18 70 33 62 50 62C67 62 82 70 82 92Z" fill="#5b6478"/></svg>`;
     const [sk, fc, hr, hcI, ey, ecI, br, ns, mo, bd, ac, shI, bgI] = fix(av);
     const skin = SKIN[sk], skinD = shade(skin, 0.78), hc = HAIR[hcI], hd = shade(hc, 0.72), ec = EYEC[ecI], shirt = SHIRT[shI], bg = BG[bgI];
     const id = "av" + (++uid), lip = "#4a2418", ink = "#1b1b1b";
@@ -153,7 +155,7 @@
     ["Colours", av => `<h4>Top <small>(also hat and headphones)</small></h4><div class="avsws">${SW(SHIRT, 11, av[11])}</div><h4>Background</h4><div class="avsws">${SW(BG, 12, av[12])}</div>`],
   ];
   function editor(start, save) {
-    let av = fix(start), tab = 0, busy = false;
+    let av = ok(start) ? start.slice() : BASE.slice(), tab = 0, busy = false;
     const box = document.createElement("div"); box.className = "avmodal"; document.body.appendChild(box); document.body.style.overflow = "hidden";
     const close = () => { box.remove(); document.body.style.overflow = ""; };
     const draw = () => {
