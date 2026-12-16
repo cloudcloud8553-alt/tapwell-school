@@ -9,15 +9,18 @@ import * as P from "./lib/poker.mjs";
 export const config = { path: "/trading/api/*" };
 
 /* ---------- storage ---------- */
-let STORE = null;
-export const useStore = s => { STORE = s; }; // the local test harness swaps in its own store
+// Netlify gives every request its own short-lived storage token, so the store must be opened per request.
+// (Keeping one from an earlier request fails about an hour later with "Token expired".)
+let STORE = null, TEST_STORE = null;
+export const useStore = s => { TEST_STORE = s; }; // the local test harness swaps in its own store
 const wrap = s => ({
   async get(k) { const r = await s.getWithMetadata(k, { type: "json" }); return r ? { data: r.data, etag: r.etag } : null; },
   async set(k, v, o = {}) { return s.setJSON(k, v, o); },
   async del(k) { return s.delete(k); },
   async keys(prefix) { const { blobs } = await s.list({ prefix }); return blobs.map(b => b.key); },
 });
-const S = () => STORE || (STORE = wrap(getStore({ name: "exchange", consistency: "strong" })));
+const openStore = () => { STORE = TEST_STORE || wrap(getStore({ name: "exchange", consistency: "strong" })); };
+const S = () => STORE || (openStore(), STORE);
 
 let SECRET = null;
 async function secret() {
@@ -248,6 +251,7 @@ async function mutate(req, now, hNow, fn) {
 }
 
 export default async function handler(req, context) {
+  openStore(); // fresh token for this request
   const url = new URL(req.url), route = url.pathname.replace(/^\/trading\/api\/?/, "").replace(/\/$/, "");
   const now = Date.now();
   let body = {};
