@@ -446,6 +446,23 @@ footer{font-size:13px;color:var(--mut);text-align:center;margin-top:24px;font-we
 .pp .lkx-h{all:unset;cursor:pointer;width:36px;height:36px;display:grid;place-items:center;border-radius:12px;border:2px solid var(--line);font-size:16px;opacity:.5;filter:grayscale(1)}
 .pp .lkx-h:hover{opacity:.85}.pp .lkx-h[aria-pressed="true"]{opacity:1;filter:none;border-color:var(--a);background:var(--soft)}.pp .lkx-h{opacity:.7;filter:grayscale(.6)}
 .pp .lkx-foot,.pp .lkx-empty{margin:14px 4px 0;font-size:13px;font-weight:600;color:var(--mut)}
+/* bigger on laptops and desktops; phones keep the layout below */
+@media (min-width:1100px){
+  .pp .lkx{padding:30px 32px;border-radius:28px;width:min(1320px,calc(100vw - 64px));margin-left:calc(50% - min(660px, 50vw - 32px));box-sizing:border-box}
+  .pp .lkx-hd h2{font-size:34px;gap:12px}.pp .lkx-hd h2::before{font-size:28px}.pp .lkx-hd p{font-size:16.5px;max-width:80ch}
+  .pp .lkx-ctl{padding:18px 20px;margin:22px 0 20px;grid-template-columns:auto minmax(280px,440px)}
+  .pp .lkx-seg button{padding:11px 18px;font-size:15px;border-radius:12px}
+  .pp .lkx-sll{font-size:15px}.pp .lkx-ticks{font-size:12.5px}.pp .lkx-sl input{height:10px}.pp .lkx-sl input::-webkit-slider-thumb{width:26px;height:26px}
+  .pp .lkx-cols,.pp .lkx-r{grid-template-columns:40px minmax(0,1fr) 112px 112px 96px 178px;gap:22px}
+  .pp .lkx-cols{font-size:12.5px;padding:0 16px 8px}
+  .pp .lkx-g{margin-top:22px}.pp .lkx-g h3{font-size:15px;margin-bottom:10px}.pp .lkx-g h3 small{font-size:13px}
+  .pp .lkx-r{padding:18px 16px;border-radius:20px}.pp .lkx-r+.lkx-r{margin-top:6px}
+  .pp .lkx-n{width:40px;height:40px;font-size:18px}
+  .pp .lkx-q{gap:5px}.pp .lkx-q b{font-size:19px}.pp .lkx-tag{font-size:12px;padding:3px 9px;border-radius:7px}.pp .lkx-why{font-size:15px;line-height:1.45}
+  .pp .lkx-s b{font-size:26px}.pp .lkx-s small{font-size:12.5px}.pp .lkx-ch i{width:84px;height:6px}
+  .pp .lkx-go{padding:11px 20px;font-size:15px;border-radius:14px}.pp .lkx-h{width:44px;height:44px;font-size:19px;border-radius:14px}
+  .pp .lkx-foot,.pp .lkx-empty{font-size:14.5px}
+}
 @media (max-width:760px){
   .pp .lkx{padding:16px;border-radius:22px}.pp .lkx-hd h2{font-size:23px}
   .pp .lkx-ctl{grid-template-columns:1fr;padding:12px}.pp .lkx-seg{justify-self:start}
@@ -563,7 +580,7 @@ footer{font-size:13px;color:var(--mut);text-align:center;margin-top:24px;font-we
 <body>
 <div id="app"><div class="wrap" style="padding-top:40px"><p class="muted">Loading your library…</p></div></div>
 <div class="tlink-row"><a class="tlink" href="/trading/" title="Trading simulations and accounting games">Trading &amp; games &#8599;</a></div>
-<script src="papers.js?v=16"></script>
+<script src="papers.js?v=17"></script>
 <script src="papers2.js?v=13"></script>
 <script src="/trading/avatar.js?v=3"></script>
 <script src="app.js?v=15"></script>
