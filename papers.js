@@ -301,14 +301,18 @@ async function render(o) {
   if (!D) { page(banner({ title: "Past papers", crumbs: [["Library", "home"], [mod.name, mod.slug]] }), `<div class="emptystate"><h3>Couldn't load the past papers</h3><p class="muted">Check your connection and try again.</p></div>`); return; }
   const S = load(mod.slug), yrsOf = p => D.papers.filter(x => p.y[x.id]), bestOf = id => { const a = S.parts[id]; return a && a.length ? Math.max(...a.map(r => r.s / r.m)) : null; };
   const AREA = Object.fromEntries(D.areas.map(a => [a.id, a])), PART = Object.fromEntries(D.parts.map(p => [p.id, p]));
-  const latest = D.papers[D.papers.length - 1];
-  const repPct = (() => { let all = 0, rep = 0; D.parts.forEach(p => { const v = p.y[latest.id]; if (!v) return; all += v.m; if (yrsOf(p).length >= Math.min(3, D.papers.length) && D.papers.length > 1) rep += v.m; }); return all ? Math.round(rep / all * 100) : 0; })();
+  // "current" papers are this module code's; "old" ones are the previous programme (shown under More practice)
+  const CUR = D.papers.filter(x => !x.old), OLDP = D.papers.filter(x => x.old), curYrs = p => CUR.filter(x => p.y[x.id]);
+  const latest = CUR[CUR.length - 1];
+  const repPct = (() => { let all = 0, rep = 0; D.parts.forEach(p => { const v = p.y[latest.id]; if (!v) return; all += v.m; if (curYrs(p).length >= Math.min(3, CUR.length) && CUR.length > 1) rep += v.m; }); return all ? Math.round(rep / all * 100) : 0; })();
   const [view, ...rest] = (sub || "").split("-"); const arg = rest.join("-");
   const nav = cur => `<nav class="ppnav">${[["", "All questions"], ["paper", "Sit a full paper"], ["scores", "My scores"]].map(([k, l]) => `<button data-go="${base}${k ? "--" + k : ""}" aria-current="${cur === k ? "page" : "false"}">${l}</button>`).join("")}<button class="rnd" data-rnd="${mod.slug}">Random question</button></nav>`;
-  const head = (title, chipsExtra, slim) => slim ? banner({ title, crumbs: [["Library", "home"], [mod.name, mod.slug]] }) : banner({ title, crumbs: [["Library", "home"], [mod.name, mod.slug]], chips: `<span class="chip">${esc(D.format)}</span><span class="chip"><strong>${D.papers.length}</strong> papers mapped</span>${D.papers.length > 1 ? `<span class="chip"><strong>${repPct}%</strong> of the ${esc(latest.label)} paper came up before</span>` : ""}${chipsExtra || ""}` });
+  const head = (title, chipsExtra, slim) => slim ? banner({ title, crumbs: [["Library", "home"], [mod.name, mod.slug]] }) : banner({ title, crumbs: [["Library", "home"], [mod.name, mod.slug]], chips: `<span class="chip">${esc(D.format)}</span><span class="chip"><strong>${CUR.length}</strong> papers mapped${OLDP.length ? ` + ${OLDP.length} older` : ""}</span>${CUR.length > 1 ? `<span class="chip"><strong>${repPct}%</strong> of the ${esc(latest.label)} paper came up before</span>` : ""}${chipsExtra || ""}` });
   const wire = () => { o.app.querySelectorAll("[data-go]").forEach(b => b.onclick = e => { e.preventDefault(); location.hash = b.dataset.go; }); };
   const chipYear = (p, x) => `${x.label} · Q${p.y[x.id].q}(${p.y[x.id].l}) · ${p.y[x.id].m} marks`;
   const ptitle = x => x.title || `${x.sitting || "Winter"} ${x.label}`;
+  const TIER = { hot: ["🔥", "Almost certain"], likely: ["👍", "Likely"], maybe: ["🤏", "Could come up"] };
+  const WHY = Object.fromEntries((D.likely || []).map(x => [x.id, x.why]));
 
   if (view === "q" && PART[arg]) return partView(PART[arg]);
   if (view === "paper") return paperView(arg);
@@ -317,12 +321,61 @@ async function render(o) {
 
   function mapView() {
     document.title = `Past papers · ${mod.name}`;
+    const card = (p, a) => { const c = col(a.color), n = curYrs(p).length, b = bestOf(p.id), yrsShown = p.old ? OLDP : CUR;
+      return `<button class="pc" data-go="${base}--q-${p.id}"><span class="kind" style="background:${c[1]};color:${c[2]}">${KIND[p.k][0]}</span><h3>${esc(p.n)}</h3><div class="yrs">${yrsShown.map(x => `<span class="yb ${p.y[x.id] ? "on" : ""}" ${p.y[x.id] ? `style="background:var(--${a.color}btn);color:${ink(a.color)}"` : ""}>${esc(x.short || x.label.slice(2))}${p.y[x.id] ? ` · ${p.y[x.id].m}m` : ""}</span>`).join("")}</div>
+        <div class="pcfoot"><span class="${!p.old && n === CUR.length && n > 1 ? "hot" : ""}">${p.old ? "Older papers only" : n === CUR.length && n > 1 ? "Every paper" : n + " of " + CUR.length + " papers"}</span>${b == null ? "<span>Not tried</span>" : `<span class="star">${Math.round(b * 100)}%</span>`}</div></button>`; };
+    const likelyHTML = CUR.length > 1 ? `<section class="likely"><div class="lkhead"><h2>🔥 Likely to come up</h2><p>Every question type ranked by its chance of being on your paper${D.lecturer ? `, weighted towards what <b>${esc(D.lecturer)}</b> sets` : ""} and towards recent years. It's an estimate from past papers, not a promise.</p></div>
+      <div class="lkctl"><div class="seg" id="lkmode" role="radiogroup" aria-label="Based on">${[["lect", D.lecturer ? "My lecturer" : "Recent papers"], ["all", "All recent papers"], ["old", "Include older papers"]].filter((x, i) => D.lecturer || i).map(([k, l]) => `<button role="radio" data-m="${k}">${l}</button>`).join("")}</div>
+        <label class="lkslide"><span>Show chance of at least <b id="lkv">0%</b></span><input type="range" id="lkmin" min="0" max="90" step="5" value="0"></label></div>
+      <ol class="lklist" id="lklist"></ol><p class="hint" id="lkmore"></p></section>` : "";
+    const olds = D.parts.filter(p => p.old);
+    const moreHTML = olds.length || OLDP.length ? `<details class="more"><summary><span>📚 More practice</span><small>${olds.length} extra question type${olds.length === 1 ? "" : "s"} from ${OLDP.length} older paper${OLDP.length === 1 ? "" : "s"} (${esc(OLDP.map(x => x.short || x.label).join(", "))}). Only once you've done the list above.</small></summary>
+      <p class="muted" style="font-weight:600;margin:4px 0 14px">These come from the old version of this module${OLDP[0] && OLDP[0].code ? ` (${esc(OLDP[0].code)})` : ""}. Older years of the question types above are in each question's year tabs too.</p>
+      <div class="cards">${olds.map(p => card(p, AREA[p.a])).join("")}</div></details>` : "";
     page(head(`${mod.name}: past papers`), `<div class="pp">${nav("")}${D.intro ? `<p class="muted" style="margin:-8px 0 22px;font-weight:600;max-width:70ch">${D.intro}</p>` : ""}
-      ${D.areas.map(a => { const c = col(a.color), ps = D.parts.filter(p => p.a === a.id); if (!ps.length) return "";
-        return `<section class="area"><div class="ahead"><span class="adot" style="background:var(--${a.color}btn);color:${ink(a.color)}">${esc(a.letter)}</span><div><h2>${esc(a.name)}</h2><span>${ps.length} question type${ps.length > 1 ? "s" : ""}</span></div></div><div class="cards">${ps.map(p => { const n = yrsOf(p).length, b = bestOf(p.id);
-          return `<button class="pc" data-go="${base}--q-${p.id}"><span class="kind" style="background:${c[1]};color:${c[2]}">${KIND[p.k][0]}</span><h3>${esc(p.n)}</h3><div class="yrs">${D.papers.map(x => `<span class="yb ${p.y[x.id] ? "on" : ""}" ${p.y[x.id] ? `style="background:var(--${a.color}btn);color:${ink(a.color)}"` : ""}>${esc(x.short || x.label.slice(2))}${p.y[x.id] ? ` · ${p.y[x.id].m}m` : ""}</span>`).join("")}</div>
-            <div class="pcfoot"><span class="${n === D.papers.length && n > 1 ? "hot" : ""}">${n === D.papers.length && n > 1 ? "Every paper" : n + " of " + D.papers.length + " papers"}</span>${b == null ? "<span>Not tried</span>" : `<span class="star">${Math.round(b * 100)}%</span>`}</div></button>`; }).join("")}</div></section>`; }).join("")}</div>`);
-    wire();
+      ${likelyHTML}${likelyHTML ? `<div class="sec" style="margin-top:8px"><span class="secn">★</span><h2>Every question type, by topic</h2></div>` : ""}
+      ${D.areas.map(a => { const ps = D.parts.filter(p => p.a === a.id && !p.old); if (!ps.length) return "";
+        return `<section class="area"><div class="ahead"><span class="adot" style="background:var(--${a.color}btn);color:${ink(a.color)}">${esc(a.letter)}</span><div><h2>${esc(a.name)}</h2><span>${ps.length} question type${ps.length > 1 ? "s" : ""}</span></div></div><div class="cards">${ps.map(p => card(p, a)).join("")}</div></section>`; }).join("")}
+      ${moreHTML}</div>`);
+    wire(); if (CUR.length > 1) wireLikely();
+  }
+
+  // chance a question type comes up: share of past papers it was on, weighted by recency (newest counts most),
+  // by examiner (your lecturer's papers count double), plus a bump if it's a regular that skipped the last paper
+  function chances(mode) {
+    const lect = (D.lecturer || "").toLowerCase(), pool = mode === "old" ? D.papers : CUR, n = pool.length;
+    const wt = pool.map((x, i) => { const rec = Math.pow(0.75, n - 1 - i), mine = !lect || (x.examiner || "").toLowerCase().includes(lect);
+      return (x.old ? 0.35 : 1) * rec * (mode === "lect" ? (mine ? 1 : 0.25) : mine ? 1.3 : 1); });
+    const tot = wt.reduce((a, b) => a + b, 0), last = CUR[CUR.length - 1];
+    return D.parts.filter(p => !p.old).map(p => {
+      let c = pool.reduce((a, x, i) => a + (p.y[x.id] ? wt[i] : 0), 0) / tot;
+      const hits = CUR.filter(x => p.y[x.id]).length, due = !p.y[last.id] && hits >= Math.ceil(CUR.length / 2);
+      if (due) c = Math.min(1, c + 0.12);
+      const marks = Object.values(p.y).map(v => v.m), avg = marks.reduce((a, b) => a + b, 0) / marks.length;
+      return { p, c: Math.min(0.97, c), due, avg, hits };
+    });
+  }
+  function wireLikely() {
+    const v = o.app, key = "lk:" + mod.slug, st = (() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; } })();
+    st.mode = st.mode || (D.lecturer ? "lect" : "all"); st.min = st.min ?? 0; st.hint = st.hint || {};
+    const keep = () => { try { localStorage.setItem(key, JSON.stringify(st)); } catch (e) {} };
+    const slider = v.querySelector("#lkmin"); slider.value = st.min;
+    const draw = () => {
+      v.querySelectorAll("#lkmode [data-m]").forEach(b => b.setAttribute("aria-checked", b.dataset.m === st.mode));
+      v.querySelector("#lkv").textContent = st.min + "%";
+      const all = chances(st.mode).sort((a, b) => (!!st.hint[b.p.id] - !!st.hint[a.p.id]) || b.c - a.c || b.avg - a.avg);
+      const shown = all.filter(x => st.hint[x.p.id] || x.c * 100 >= st.min);
+      v.querySelector("#lklist").innerHTML = shown.map((x, i) => { const p = x.p, a = AREA[p.a], b = bestOf(p.id), pc = Math.round(x.c * 100), t = pc >= 75 ? "hot" : pc >= 40 ? "likely" : "maybe", T = TIER[t], h = !!st.hint[p.id];
+        return `<li><div class="lk ${t}${h ? " hinted" : ""}"><button class="lkmain" data-go="${base}--q-${p.id}"><span class="lkn">${i + 1}</span><span class="lkb"><span class="lkt">${h ? "📣 Lecturer hinted · " : ""}${T[0]} ${T[1]} · ~${pc}%${x.due ? " · due back" : ""}</span><b>${esc(p.n)}</b><span class="lkbar"><i style="width:${pc}%"></i></span><span class="lkw">${esc(WHY[p.id] || `On ${x.hits} of ${CUR.length} recent papers, about ${Math.round(x.avg)} marks`)}</span></span></button>
+          <span class="lks">${b == null ? `<button class="lkgo" data-go="${base}--q-${p.id}">Practise ▸</button>` : `<span class="star">${Math.round(b * 100)}%</span>`}<button class="lkh" data-h="${p.id}" aria-pressed="${h}" title="Lecturer hinted this is coming up">📣</button></span></div></li>`; }).join("") || `<li class="hint">Nothing that likely. Slide down to see more.</li>`;
+      const hidden = all.length - shown.length;
+      v.querySelector("#lkmore").textContent = hidden ? `${hidden} less likely question type${hidden === 1 ? "" : "s"} hidden. Slide down to see them.` : "Tap 📣 on anything your lecturer hints at and it jumps to the top.";
+      v.querySelectorAll("#lklist [data-go]").forEach(b => b.onclick = e => { e.preventDefault(); location.hash = b.dataset.go; });
+      v.querySelectorAll("#lklist [data-h]").forEach(b => b.onclick = () => { const id = b.dataset.h; st.hint[id] ? delete st.hint[id] : (st.hint[id] = 1); keep(); draw(); });
+    };
+    v.querySelectorAll("#lkmode [data-m]").forEach(b => b.onclick = () => { st.mode = b.dataset.m; keep(); draw(); });
+    slider.oninput = () => { st.min = +slider.value; keep(); draw(); };
+    draw();
   }
 
   function partView(p) {
@@ -334,7 +387,7 @@ async function render(o) {
       <div class="phead"><span class="kind" style="background:var(--card);color:var(--a3)">${KIND[p.k][0]} · ${KIND[p.k][1]}</span><div class="pmeta">${ys.map(x => `<span class="pchip">${esc(chipYear(p, x))}</span>`).join("")}${ys.length === D.papers.length && ys.length > 1 ? '<span class="pchip" style="background:var(--no3);color:var(--onc)">Every paper</span>' : ""}</div></div>
       <div class="sec"><span class="secn">1</span><h2>Learn it</h2></div>${learnHTML(p)}
       <div class="sec"><span class="secn">2</span><h2>Try it</h2></div>
-      <div class="yrtabs" id="yrt">${ys.map(x => `<button class="yrt" data-y="${x.id}" aria-pressed="${x.id === yr}">${esc(x.label)} paper</button>`).join("")}</div><div id="try"></div></div>`);
+      <div class="yrtabs" id="yrt">${ys.map(x => `<button class="yrt${x.old ? " old" : ""}" data-y="${x.id}" aria-pressed="${x.id === yr}">${esc(x.label)} paper${x.old ? " · older" : ""}</button>`).join("")}</div><div id="try"></div></div>`);
     const v = o.app; wire(); wireLearn(v, p);
     const draw = () => { const q = p.y[yr], P = D.papers.find(x => x.id === yr), stem = (P.qs[q.q] || {}).stem, secs = Math.round(q.m * (D.minPerMark || 1.2) * 60);
       v.querySelector("#try").innerHTML = `<div class="paper">${stem ? `<div class="stem">${stem}</div>` : ""}<div class="qh"><span>Q ${q.q}(${esc(q.l)})</span><span>[${q.m} Marks]</span></div><p class="qt">${esc(q.t)}</p>${q.fig ? `<div style="max-width:420px">${FIG[q.fig] ? FIG[q.fig]() : ""}</div>` : ""}</div>
@@ -361,8 +414,8 @@ async function render(o) {
     const P = D.papers.find(x => x.id === pid);
     if (!P) {
       document.title = `Full papers · ${mod.name}`;
-      page(head("Sit a full paper"), `<div class="pp">${nav("paper")}<p class="muted" style="margin:-8px 0 18px;font-weight:600">Exam conditions: start the timer, pick your questions, then mark every part against the scheme.</p><div class="cards">${D.papers.slice().reverse().map(x => { const d = S.papers.filter(r => r.y === x.id), b = d.length ? Math.max(...d.map(r => r.pct)) : null;
-        return `<button class="pc" data-go="${base}--paper-${x.id}"><span class="kind" style="background:var(--a2);color:var(--a3)">${esc(ptitle(x))}</span><h3>${esc(x.examiner || "")}${x.mins ? ` · ${x.mins >= 60 ? x.mins / 60 + " hr" + (x.mins > 60 ? "s" : "") : x.mins + " min"}` : ""}</h3><div class="pcfoot"><span>${esc(x.rule || "")}</span>${b == null ? "<span>Not sat</span>" : `<span class="star">${b}%</span>`}</div></button>`; }).join("")}</div></div>`);
+      page(head("Sit a full paper"), `<div class="pp">${nav("paper")}<p class="muted" style="margin:-8px 0 18px;font-weight:600">Exam conditions: start the timer, pick your questions, then mark every part against the scheme.</p><div class="cards">${CUR.slice().reverse().concat(OLDP.slice().reverse()).map(x => { const d = S.papers.filter(r => r.y === x.id), b = d.length ? Math.max(...d.map(r => r.pct)) : null;
+        return `<button class="pc" data-go="${base}--paper-${x.id}"><span class="kind" style="background:var(--a2);color:var(--a3)">${esc(ptitle(x))}${x.old ? " · older paper" : ""}</span><h3>${esc(x.examiner || "")}${x.mins ? ` · ${x.mins >= 60 ? x.mins / 60 + " hr" + (x.mins > 60 ? "s" : "") : x.mins + " min"}` : ""}</h3><div class="pcfoot"><span>${esc(x.rule || "")}</span>${b == null ? "<span>Not sat</span>" : `<span class="star">${b}%</span>`}</div></button>`; }).join("")}</div></div>`);
       wire(); return;
     }
     document.title = `${P.label} paper · ${mod.name}`;
@@ -370,6 +423,7 @@ async function render(o) {
     const draw = () => {
       page(head(`${ptitle(P)} paper`), `<div class="pp"><div class="sbar"><span class="clock" id="pclk">${fmtT(P.mins * 60)}</span><button class="btn" id="pgo">Start ${P.mins >= 60 ? P.mins / 60 + "-hour" : P.mins + "-min"} timer</button><span class="hint" id="pc">${marking ? "Tick what you wrote under each part." : `Tick the ${P.answer} questions you're answering.`}</span><button class="btn sun" id="pmk">${marking ? "Save this paper" : "Finish and mark"}</button></div>
         ${qnums.map(n => { const parts = D.parts.filter(p => p.y[P.id] && p.y[P.id].q === n).sort((a, b) => a.y[P.id].l.localeCompare(b.y[P.id].l)), Q = P.qs[n];
+          if (!parts.length) return `<div class="qblock off"><div class="paper"><div class="qh"><span>QUESTION ${n}</span><span>[TOTAL MARKS: ${Q.total}]</span></div><p class="qt" style="font-style:italic">Not part of this module (it was on the old combined paper), so it's left out here.</p></div></div>`;
           return `<div class="qblock ${!marking || chosen.has(n) ? "" : "off"}">${marking ? "" : (P.required || []).includes(n) ? `<label class="pick"><input type="checkbox" checked disabled> Question ${n} is compulsory</label>` : `<label class="pick"><input type="checkbox" data-q="${n}" ${chosen.has(n) ? "checked" : ""}> Answer question ${n}</label>`}<div class="paper"><div class="qh"><span>QUESTION ${n}</span><span>[TOTAL MARKS: ${Q.total}]</span></div>${Q.stem ? `<div class="stem">${Q.stem}</div>` : ""}
             ${parts.map(p => { const q = p.y[P.id]; return `<div class="qh" style="margin-top:14px"><span>Q ${n}(${esc(q.l)})</span><span>[${q.m} Marks]</span></div><p class="qt">${esc(q.t)}</p>${q.fig && FIG[q.fig] ? `<div style="max-width:420px">${FIG[q.fig]()}</div>` : ""}
               ${marking && chosen.has(n) ? `<ul class="mpts" data-p="${p.id}" style="font-family:var(--body)">${(q.pts || p.pts).map((t, i) => `<li><button class="mpt" data-i="${i}" aria-pressed="false"><span class="tk">✓</span><span>${esc(t)}</span></button></li>`).join("")}</ul>` : ""}`; }).join("")}</div></div>`; }).join("")}<div id="ptot"></div></div>`);
@@ -414,7 +468,7 @@ async function progress(slug) {
 // random question: untried first (weighted to ones that come up most), then the weakest
 async function pick(slug) {
   const D = await getData(slug); if (!D) return null; const S = load(slug);
-  const w = D.parts.map(p => { const a = S.parts[p.id], n = Object.keys(p.y).length; if (!a || !a.length) return 3 + n; const b = Math.max(...a.map(r => r.s / r.m)); return 0.2 + 2.5 * (1 - b); });
+  const w = D.parts.map(p => { const a = S.parts[p.id], n = Object.keys(p.y).length, k = p.old ? 0.15 : 1; if (!a || !a.length) return k * (3 + n); const b = Math.max(...a.map(r => r.s / r.m)); return k * (0.2 + 2.5 * (1 - b)); });
   let t = Math.random() * w.reduce((x, y) => x + y, 0);
   for (let i = 0; i < w.length; i++) { t -= w[i]; if (t <= 0) return D.parts[i].id; }
   return D.parts[D.parts.length - 1].id;
