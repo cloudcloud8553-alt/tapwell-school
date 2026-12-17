@@ -324,10 +324,12 @@ async function render(o) {
     const card = (p, a) => { const c = col(a.color), n = curYrs(p).length, b = bestOf(p.id), yrsShown = p.old ? OLDP : CUR;
       return `<button class="pc" data-go="${base}--q-${p.id}"><span class="kind" style="background:${c[1]};color:${c[2]}">${KIND[p.k][0]}</span><h3>${esc(p.n)}</h3><div class="yrs">${yrsShown.map(x => `<span class="yb ${p.y[x.id] ? "on" : ""}" ${p.y[x.id] ? `style="background:var(--${a.color}btn);color:${ink(a.color)}"` : ""}>${esc(x.short || x.label.slice(2))}${p.y[x.id] ? ` · ${p.y[x.id].m}m` : ""}</span>`).join("")}</div>
         <div class="pcfoot"><span class="${!p.old && n === CUR.length && n > 1 ? "hot" : ""}">${p.old ? "Older papers only" : n === CUR.length && n > 1 ? "Every paper" : n + " of " + CUR.length + " papers"}</span>${b == null ? "<span>Not tried</span>" : `<span class="star">${Math.round(b * 100)}%</span>`}</div></button>`; };
-    const likelyHTML = CUR.length > 1 ? `<section class="likely"><div class="lkhead"><h2>🔥 Likely to come up</h2><p>Every question type ranked by its chance of being on your paper${D.lecturer ? `, weighted towards what <b>${esc(D.lecturer)}</b> sets` : ""} and towards recent years. It's an estimate from past papers, not a promise.</p></div>
-      <div class="lkctl"><div class="seg" id="lkmode" role="radiogroup" aria-label="Based on">${[["lect", D.lecturer ? "My lecturer" : "Recent papers"], ["all", "All recent papers"], ["old", "Include older papers"]].filter((x, i) => D.lecturer || i).map(([k, l]) => `<button role="radio" data-m="${k}">${l}</button>`).join("")}</div>
-        <label class="lkslide"><span>Show chance of at least <b id="lkv">0%</b></span><input type="range" id="lkmin" min="0" max="90" step="5" value="0"></label></div>
-      <ol class="lklist" id="lklist"></ol><p class="hint" id="lkmore"></p></section>` : "";
+    const likelyHTML = CUR.length > 1 ? `<section class="lkx">
+      <div class="lkx-hd"><h2>Likely to come up</h2><p>Every question type ranked by its chance of being on your paper${D.lecturer ? `, weighted towards what <b>${esc(D.lecturer)}</b> sets` : ""} and towards recent years. An estimate from past papers, not a promise.</p></div>
+      <div class="lkx-ctl"><div class="lkx-seg" id="lkmode" role="radiogroup" aria-label="Based on">${[["lect", D.lecturer ? "My lecturer" : "Recent papers"], ["all", "All recent"], ["old", "+ Older papers"]].filter((x, i) => D.lecturer || i).map(([k, l]) => `<button role="radio" data-m="${k}">${l}</button>`).join("")}</div>
+        <div class="lkx-sl"><div class="lkx-sll"><span>Minimum chance</span><b id="lkv">0%</b></div><input type="range" id="lkmin" min="0" max="90" step="5" value="0" aria-label="Minimum chance"><div class="lkx-ticks"><span>All</span><span>25%</span><span>50%</span><span>75%</span><span>90%</span></div></div></div>
+      <div class="lkx-cols" aria-hidden="true"><span>#</span><span>Question</span><span>Chance</span><span>Worth</span><span>Marks</span><span></span></div>
+      <div id="lklist"></div><p class="lkx-foot" id="lkmore"></p></section>` : "";
     const olds = D.parts.filter(p => p.old);
     const moreHTML = olds.length || OLDP.length ? `<details class="more"><summary><span>📚 More practice</span><small>${olds.length} extra question type${olds.length === 1 ? "" : "s"} from ${OLDP.length} older paper${OLDP.length === 1 ? "" : "s"} (${esc(OLDP.map(x => x.short || x.label).join(", "))}). Only once you've done the list above.</small></summary>
       <p class="muted" style="font-weight:600;margin:4px 0 14px">These come from the old version of this module${OLDP[0] && OLDP[0].code ? ` (${esc(OLDP[0].code)})` : ""}. Older years of the question types above are in each question's year tabs too.</p>
@@ -342,6 +344,10 @@ async function render(o) {
 
   // chance a question type comes up: share of past papers it was on, weighted by recency (newest counts most),
   // by examiner (your lecturer's papers count double), plus a bump if it's a regular that skipped the last paper
+  // marks you actually sit on a paper: compulsory questions + the rest you choose (answer X of Y)
+  function sat(P) { const t = Object.entries(P.qs).map(([n, q]) => [+n, q.total]), req = P.required || [], R = t.filter(([n]) => req.includes(n)), O = t.filter(([n]) => !req.includes(n));
+    const avgO = O.length ? O.reduce((a, [, v]) => a + v, 0) / O.length : 0, k = Math.max(0, (P.answer || t.length) - R.length);
+    return R.reduce((a, [, v]) => a + v, 0) + avgO * Math.min(k, O.length) || 100; }
   function chances(mode) {
     const lect = (D.lecturer || "").toLowerCase(), pool = mode === "old" ? D.papers : CUR, n = pool.length;
     const wt = pool.map((x, i) => { const rec = Math.pow(0.75, n - 1 - i), mine = !lect || (x.examiner || "").toLowerCase().includes(lect);
@@ -351,8 +357,11 @@ async function render(o) {
       let c = pool.reduce((a, x, i) => a + (p.y[x.id] ? wt[i] : 0), 0) / tot;
       const hits = CUR.filter(x => p.y[x.id]).length, due = !p.y[last.id] && hits >= Math.ceil(CUR.length / 2);
       if (due) c = Math.min(1, c + 0.12);
-      const marks = Object.values(p.y).map(v => v.m), avg = marks.reduce((a, b) => a + b, 0) / marks.length;
-      return { p, c: Math.min(0.97, c), due, avg, hits };
+      const inPool = pool.filter(x => p.y[x.id]), mineIn = mode === "lect" && lect ? inPool.filter(x => (x.examiner || "").toLowerCase().includes(lect)) : [];
+      const use = mineIn.length ? mineIn : inPool.length ? inPool : D.papers.filter(x => p.y[x.id]);
+      const marks = use.map(x => p.y[x.id].m), avg = marks.reduce((a, b) => a + b, 0) / marks.length;
+      const worth = use.reduce((a, x) => a + p.y[x.id].m / sat(x), 0) / use.length;
+      return { p, c: Math.min(0.97, c), due, avg, hits, worth, lo: Math.min(...marks), hi: Math.max(...marks) };
     });
   }
   function wireLikely() {
@@ -362,14 +371,21 @@ async function render(o) {
     const slider = v.querySelector("#lkmin"); slider.value = st.min;
     const draw = () => {
       v.querySelectorAll("#lkmode [data-m]").forEach(b => b.setAttribute("aria-checked", b.dataset.m === st.mode));
-      v.querySelector("#lkv").textContent = st.min + "%";
-      const all = chances(st.mode).sort((a, b) => (!!st.hint[b.p.id] - !!st.hint[a.p.id]) || b.c - a.c || b.avg - a.avg);
+      v.querySelector("#lkv").textContent = st.min ? st.min + "%+" : "Show all"; slider.style.setProperty("--v", (st.min / 90 * 100) + "%");
+      const all = chances(st.mode).sort((a, b) => b.c - a.c || b.avg - a.avg), tierOf = x => x.c >= 0.75 ? "hot" : x.c >= 0.4 ? "likely" : "maybe";
       const shown = all.filter(x => st.hint[x.p.id] || x.c * 100 >= st.min);
-      v.querySelector("#lklist").innerHTML = shown.map((x, i) => { const p = x.p, a = AREA[p.a], b = bestOf(p.id), pc = Math.round(x.c * 100), t = pc >= 75 ? "hot" : pc >= 40 ? "likely" : "maybe", T = TIER[t], h = !!st.hint[p.id];
-        return `<li><div class="lk ${t}${h ? " hinted" : ""}"><button class="lkmain" data-go="${base}--q-${p.id}"><span class="lkn">${i + 1}</span><span class="lkb"><span class="lkt">${h ? "📣 Lecturer hinted · " : ""}${T[0]} ${T[1]} · ~${pc}%${x.due ? " · due back" : ""}</span><b>${esc(p.n)}</b><span class="lkbar"><i style="width:${pc}%"></i></span><span class="lkw">${esc(WHY[p.id] || `On ${x.hits} of ${CUR.length} recent papers, about ${Math.round(x.avg)} marks`)}</span></span></button>
-          <span class="lks">${b == null ? `<button class="lkgo" data-go="${base}--q-${p.id}">Practise ▸</button>` : `<span class="star">${Math.round(b * 100)}%</span>`}<button class="lkh" data-h="${p.id}" aria-pressed="${h}" title="Lecturer hinted this is coming up">📣</button></span></div></li>`; }).join("") || `<li class="hint">Nothing that likely. Slide down to see more.</li>`;
+      const groups = [["hint", "📣", "Your lecturer hinted", shown.filter(x => st.hint[x.p.id])], ...["hot", "likely", "maybe"].map(t => [t, TIER[t][0], TIER[t][1], shown.filter(x => !st.hint[x.p.id] && tierOf(x) === t)])];
+      let rank = 0;
+      const row = x => { const p = x.p, a = AREA[p.a], b = bestOf(p.id), pc = Math.round(x.c * 100), t = tierOf(x), h = !!st.hint[p.id]; rank++;
+        return `<div class="lkx-r ${t}${h ? " hinted" : ""}"><span class="lkx-n">${rank}</span>
+          <button class="lkx-q" data-go="${base}--q-${p.id}"><span class="lkx-tag" style="background:var(--${a.color}btn);color:${ink(a.color)}">${esc(a.name)}</span><b>${esc(p.n)}</b><span class="lkx-why">${esc(WHY[p.id] || `On ${x.hits} of ${CUR.length} recent papers, about ${Math.round(x.avg)} marks`)}${x.due ? ` <em>Skipped last year, so it's due back.</em>` : ""}</span></button>
+          <span class="lkx-s lkx-ch" title="Chance it comes up"><b>${pc}%</b><i><u style="width:${pc}%"></u></i><small>chance</small></span>
+          <span class="lkx-s lkx-wo" title="Share of the marks you sit on the paper"><b>${Math.round(x.worth * 100)}%</b><small>of your paper</small></span>
+          <span class="lkx-s lkx-mk" title="Marks it's been worth"><b>${x.lo === x.hi ? x.lo : x.lo + "–" + x.hi}</b><small>marks</small></span>
+          <span class="lkx-a">${b == null ? `<button class="lkx-go" data-go="${base}--q-${p.id}">Practise</button>` : `<button class="lkx-go done" data-go="${base}--q-${p.id}">Best ${Math.round(b * 100)}%</button>`}<button class="lkx-h" data-h="${p.id}" aria-pressed="${h}" aria-label="${h ? "Remove lecturer hint" : "Mark as hinted by your lecturer"}" title="${h ? "Remove lecturer hint" : "Lecturer hinted this is coming up"}">📣</button></span></div>`; };
+      v.querySelector("#lklist").innerHTML = groups.filter(g => g[3].length).map(([k, ic, name, list]) => `<div class="lkx-g ${k}"><h3><span>${ic}</span>${name}<small>${list.length}</small></h3>${list.map(row).join("")}</div>`).join("") || `<p class="lkx-empty">Nothing that likely. Drag the slider down to see more.</p>`;
       const hidden = all.length - shown.length;
-      v.querySelector("#lkmore").textContent = hidden ? `${hidden} less likely question type${hidden === 1 ? "" : "s"} hidden. Slide down to see them.` : "Tap 📣 on anything your lecturer hints at and it jumps to the top.";
+      v.querySelector("#lkmore").textContent = hidden ? `${hidden} less likely question type${hidden === 1 ? "" : "s"} hidden. Drag the slider down to see them.` : "Tap 📣 on anything your lecturer hints at and it moves to the top.";
       v.querySelectorAll("#lklist [data-go]").forEach(b => b.onclick = e => { e.preventDefault(); location.hash = b.dataset.go; });
       v.querySelectorAll("#lklist [data-h]").forEach(b => b.onclick = () => { const id = b.dataset.h; st.hint[id] ? delete st.hint[id] : (st.hint[id] = 1); keep(); draw(); });
     };
