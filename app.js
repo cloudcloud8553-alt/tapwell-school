@@ -100,6 +100,8 @@ async function route() {
     return;
   }
   const pack = mod.pack ? await getPack(mod.slug) : null;
+  if (part === "ca") { renderModule(mod, pack, "ca"); window.scrollTo({ top: 0 }); return; }
+  if (part && part.startsWith("ca-") && (mod.ca || []).find(x => "ca-" + x.id === part)) { renderCA(mod, mod.ca.find(x => "ca-" + x.id === part)); window.scrollTo({ top: 0 }); return; }
   const test = pack && part ? pack.tests.find(t => t.id === part) : null;
   if (test) renderTest(mod, pack, test); else renderModule(mod, pack);
   window.scrollTo({ top: 0 });
@@ -292,26 +294,115 @@ function moduleCard(m) {
 }
 
 // ---------- module ----------
-function renderModule(m, pack) {
-  document.title = `${m.name} · Tapwell Study`;
+// assessments for a module: the exam (pack test "final" or m.exam) and continuous assessment (other pack tests + m.ca)
+const pct = w => { const n = parseFloat(String(w || "").replace(/[^0-9.]/g, "")); return isFinite(n) ? n : null; };
+function assessOf(m, pack) {
+  const tests = pack ? pack.tests : [], fin = tests.find(t => t.id === "final");
+  const ca = tests.filter(t => t.id !== "final").map(t => ({ id: t.id, title: t.title, weight: pct(t.weight), date: t.date, when: t.when, until: t.until, format: t.format, href: `#${m.slug}--${t.id}`, done: t.done }))
+    .concat((m.ca || []).map(x => ({ id: x.id, title: x.title, weight: pct(x.weight), date: x.due, when: x.when, format: x.type, href: `#${m.slug}--ca-${x.id}`, type: x.type })));
+  const caW = ca.reduce((a, x) => a + (x.weight || 0), 0);
+  const examW = fin ? pct(fin.weight) : m.examWeight != null ? m.examWeight : caW ? 100 - caW : null;
+  return { fin, ca, caW, examW };
+}
+function renderModule(m, pack, tab) {
+  tab = tab === "ca" ? "ca" : "exam";
+  document.title = `${m.name}${tab === "ca" ? " · Assignments" : ""} · Tapwell Study`;
+  const A = assessOf(m, pack), caW = A.examW != null ? 100 - A.examW : A.caW || null;
   const head = banner({ title: m.name, crumbs: [["Library", "home"]], chips: [m.code, m.lecturer, m.sem.label].filter(Boolean).map(x => `<span class="chip">${esc(x)}</span>`).join("") });
-  const feature = m.papers ? `<a class="feature" href="#${m.slug}--papers"><div><span class="pill">${esc(m.papersLabel || "Past papers")}</span><h2 style="margin-top:8px">Learn and practise every past exam question</h2><p>Each question type from the past papers, with a step-by-step walkthrough, then the real question to try and mark.</p></div><span class="go">→</span></a>
+  const tabs = `<nav class="mtabs" aria-label="Exam or assignments"><a href="#${m.slug}" aria-current="${tab === "exam" ? "page" : "false"}"><span>📝</span>Exam${A.examW != null ? `<small>${A.examW}%</small>` : ""}</a><a href="#${m.slug}--ca" aria-current="${tab === "ca" ? "page" : "false"}"><span>📋</span>Assignments${caW ? `<small>${caW}%</small>` : A.ca.length ? `<small>${A.ca.length}</small>` : ""}</a></nav>`;
+  if (tab === "ca") { page(head, tabs + caTabHTML(m, A)); wireCalc(m, A); return; }
+  const feature = m.papers ? `<a class="feature" href="#${m.slug}--papers"><div><span class="pill">${esc(m.papersLabel || "Past papers")}</span><h2 style="margin-top:8px">Learn and practise every past exam question</h2><p>Each question type from the past papers, with a step-by-step walkthrough, then the real question to try and mark. Starts with what's most likely to come up.</p></div><span class="go">→</span></a>
     <div class="quick"><div class="mprogw big" data-prog="${m.slug}"></div><div class="row"><button class="btn" data-rnd="${m.slug}">Random question</button><a class="btn plain" href="#${m.slug}--papers--paper">Sit a full paper</a><a class="btn plain" href="#${m.slug}--papers--scores">My scores</a></div></div>` : "";
   if (!pack) {
-    page(head, feature || `<div class="emptystate"><h3>${m.note ? "No exam to study for" : "Nothing here yet"}</h3>
-      <p class="muted">${m.note ? esc(m.note) : "Material goes up as the semester runs, built around the real past-paper questions: a walkthrough for each one, then the question to try and mark."}</p></div>`);
+    page(head, tabs + (feature || `<div class="emptystate"><h3>${m.note ? "No exam to study for" : "Nothing here yet"}</h3>
+      <p class="muted">${m.note ? esc(m.note) : "Material goes up as the semester runs, built around the real past-paper questions: a walkthrough for each one, then the question to try and mark."}</p></div>`));
     fillProgress(app); return;
   }
   const bits = [[pack.questions.length, "practice questions"], [pack.cards.length, "flashcards"], [pack.written.length, "exam-style questions"], [pack.topics.length, "topics"]].filter(b => b[0]).map(b => `${b[0]} ${b[1]}`);
-  page(head, `${feature}
-    <section class="stack"><h2>Tests and assignments</h2><div class="tests">${pack.tests.map(t => `
-      <a class="test${t.done ? " done" : ""}" href="#${m.slug}--${t.id}">
-        <div class="row" style="justify-content:space-between"><span class="eyebrow">${esc(tLabel(t))} · ${esc(t.weight)}</span>${duePill(t.date, t.when, t.until)}</div>
-        <h3>${esc(t.title)}</h3><span class="meta">${esc(t.format || "")}</span></a>`).join("")}</div>
-      ${bits.length ? `<p class="muted" style="font-weight:700">${bits.join(" · ")}</p>` : ""}</section>
+  const fin = A.fin;
+  page(head, `${tabs}${feature}
+    ${fin ? `<section class="stack"><h2>The exam</h2><div class="tests"><a class="test${fin.done ? " done" : ""}" href="#${m.slug}--${fin.id}">
+        <div class="row" style="justify-content:space-between"><span class="eyebrow">${esc(tLabel(fin))} · ${esc(fin.weight)}</span>${duePill(fin.date, fin.when, fin.until)}</div>
+        <h3>${esc(fin.title)}</h3><span class="meta">${esc(fin.format || "")}</span></a></div>
+      ${bits.length ? `<p class="muted" style="font-weight:700">${bits.join(" · ")}</p>` : ""}</section>` : ""}
+    ${A.ca.length ? `<a class="cahint" href="#${m.slug}--ca"><span>📋</span><span><b>${A.ca.length} assignment${A.ca.length === 1 ? "" : "s"}${caW ? ` worth ${caW}%` : ""}</b> are in the Assignments tab</span><span class="go">→</span></a>` : ""}
     ${pack.topics.length ? `<section class="stack"><h2>Notes</h2>${notesHTML(pack)}</section>` : ""}
     <p class="muted" style="font-size:13.5px">Sources: ${esc(pack.sources)}</p>`);
   fillProgress(app);
+}
+
+// ---------- assignments tab ----------
+const CA_TYPES = { test: ["🧪", "In-class test"], mcq: ["🔘", "MCQ test"], calc: ["🧮", "Calculation assignment"], essay: ["✍️", "Essay"], report: ["📄", "Report"], case: ["🔍", "Case study"], presentation: ["🎤", "Presentation"], group: ["👥", "Group project"], online: ["💻", "Online test"] };
+function caTabHTML(m, A) {
+  const list = A.ca.length ? `<div class="tests">${A.ca.map(t => { const ty = CA_TYPES[t.type] || null;
+      return `<a class="test${t.done ? " done" : ""}" href="${t.href}"><div class="row" style="justify-content:space-between"><span class="eyebrow">${ty ? ty[0] + " " + esc(ty[1]) : ""}${t.date || t.when ? (ty ? " · " : "") + esc(tLabel(t)) : ""}${t.weight != null ? " · " + t.weight + "%" : ""}</span>${t.date ? duePill(t.date, t.when, t.until) : `<span class="pill later">${esc(t.when || "date TBC")}</span>`}</div><h3>${esc(t.title)}</h3><span class="meta">${esc(ty ? "" : t.format || "")}</span></a>`; }).join("")}</div>`
+    : `<div class="emptystate caempty"><h3>No assignments released yet</h3><p class="muted">When your lecturer posts a brief, it goes here with its weighting, due date and a countdown, plus the right toolkit for the type:</p>
+      <ul class="catypes"><li><b>🧪 Tests and MCQs:</b> a mock built from this module's questions, on just the topics it covers.</li><li><b>🧮 Calculation assignments:</b> the worked methods and drills from the library, plus a marker's checklist.</li><li><b>✍️ Essays, reports and case studies:</b> a planner: what the brief is really asking, a structure with word counts, Harvard referencing and the rubric as a checklist.</li><li><b>🎤 Presentations and group work:</b> a timeline to the deadline, who does what, and the rubric checklist.</li></ul>
+      <p class="muted" style="font-size:13.5px">It helps you plan, practise and check your own work. It never writes it for you, because the same answers from a whole class get flagged as collusion.</p></div>`;
+  return `<section class="stack"><h2>Assignments</h2>${list}</section>
+    <section class="stack gcalc" id="gcalc"><h2>🎯 What do I need on the exam?</h2><p class="muted" style="margin-top:-6px;font-weight:600">Add your assignment marks as they come back and see what the exam has to do for each grade. Saved on this device only.</p><div id="gc"></div></section>`;
+}
+const BANDS = [[70, "First", "1st"], [60, "2.1", "2.1"], [50, "2.2", "2.2"], [40, "Pass", "Pass"]];
+function wireCalc(m, A) {
+  const key = "grade." + m.slug, el = app.querySelector("#gc");
+  let st = store.get(key, null);
+  if (!st) st = { exam: A.examW != null ? A.examW : 70, rows: A.ca.length ? A.ca.map(x => ({ n: x.title, w: x.weight ?? "", mk: "" })) : [{ n: "Assignment 1", w: A.examW != null ? 100 - A.examW : 30, mk: "" }] };
+  const save = () => store.set(key, st);
+  const num = v => v === "" || v == null || isNaN(+v) ? null : +v;
+  const drawOut = () => {
+    const caW = st.rows.reduce((a, r) => a + (num(r.w) || 0), 0), examW = num(st.exam) ?? 0, tot = caW + examW;
+    const done = st.rows.filter(r => num(r.mk) != null && num(r.w)), pending = st.rows.filter(r => num(r.mk) == null && num(r.w));
+    const banked = done.reduce((a, r) => a + num(r.w) * Math.min(100, num(r.mk)) / 100, 0), pendW = pending.reduce((a, r) => a + num(r.w), 0);
+    const doneW = done.reduce((a, r) => a + num(r.w), 0), avgSoFar = doneW ? banked / doneW * 100 : null;
+    // anything not marked yet is assumed to come in at your average so far (or 0 if nothing's marked)
+    const pendPts = pendW * (avgSoFar ?? 0) / 100, need = b => examW ? (b - banked - pendPts) / examW * 100 : null;
+    el.querySelector("#gcwarn").innerHTML = Math.round(tot) !== 100 ? `<p class="gcwarn">Weights add up to ${Math.round(tot * 10) / 10}%, not 100%. Check the module outline.</p>` : "";
+    el.querySelector("#gcres").innerHTML = `<div class="gcsum"><span>Banked so far</span><b>${Math.round(banked * 10) / 10}<small>/ ${Math.round(caW)} marks</small></b>${avgSoFar != null ? `<span class="muted">Averaging ${Math.round(avgSoFar)}% on assignments${pendW ? `; I've assumed the same for the ${Math.round(pendW)}% still to come` : ""}</span>` : `<span class="muted">Add a mark to see where you stand</span>`}</div>
+      <div class="gcbands">${BANDS.map(([b, name]) => { const n = need(b), cls = n == null ? "" : n <= 0 ? "ok" : n > 100 ? "no" : n >= 80 ? "hard" : "";
+        return `<div class="gcb ${cls}"><span class="gcbn">${name}<small>${b}%+ overall</small></span><b>${n == null ? "–" : n <= 0 ? "✓" : n > 100 ? "✕" : Math.ceil(n) + "%"}</b><span class="gcbx">${n == null ? "Set the exam weight" : n <= 0 ? "Already secured" : n > 100 ? "Out of reach now" : "needed in the exam"}</span></div>`; }).join("")}</div>
+      <p class="muted gcnote">Some modules also need a minimum mark in the exam itself to pass. Check the module outline.</p>`;
+  };
+  // the table is only rebuilt when rows are added or removed, so typing never loses focus
+  const drawTable = () => {
+    el.innerHTML = `<div class="gcw"><div class="gct"><div class="gch"><span>Assessment</span><span>Weight</span><span>Your mark</span><span></span></div>
+      ${st.rows.map((r, i) => `<div class="gcr"><input class="gcn" data-i="${i}" data-k="n" value="${esc(r.n)}" aria-label="Name"><label class="gcin"><input data-i="${i}" data-k="w" inputmode="decimal" value="${esc(r.w)}" aria-label="Weight %"><span>%</span></label><label class="gcin"><input data-i="${i}" data-k="mk" inputmode="decimal" value="${esc(r.mk)}" placeholder="–" aria-label="Your mark %"><span>%</span></label><button class="gcx" data-x="${i}" aria-label="Remove">✕</button></div>`).join("")}
+      <div class="gcr exam"><span class="gcn">📝 Final exam</span><label class="gcin"><input data-k="exam" inputmode="decimal" value="${esc(st.exam)}" aria-label="Exam weight %"><span>%</span></label><span class="gcq">?</span><span></span></div>
+      <button class="btn plain gcadd" id="gcadd">+ Add an assessment</button><div id="gcwarn"></div></div>
+      <div class="gcout" id="gcres"></div></div>`;
+    el.querySelectorAll("input").forEach(inp => inp.oninput = () => { const k = inp.dataset.k, i = +inp.dataset.i; if (k === "exam") st.exam = inp.value; else st.rows[i][k] = inp.value; save(); drawOut(); });
+    el.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { st.rows.splice(+b.dataset.x, 1); save(); drawTable(); });
+    el.querySelector("#gcadd").onclick = () => { st.rows.push({ n: "Assignment " + (st.rows.length + 1), w: "", mk: "" }); save(); drawTable(); const ins = el.querySelectorAll("input.gcn"); ins[ins.length - 1].select(); };
+    drawOut();
+  };
+  drawTable();
+}
+
+// ---------- one assignment (from modules.json "ca") ----------
+function renderCA(m, x) {
+  const ty = CA_TYPES[x.type] || ["📋", "Assignment"], d = x.due ? daysUntil(x.due) : null, key = `ca.${m.slug}.${x.id}`, st = store.get(key, { ticks: {}, draft: "", roles: [] });
+  const save = () => store.set(key, st);
+  document.title = `${x.title} · ${m.name}`;
+  const head = banner({ title: x.title, crumbs: [["Library", "home"], [m.name, m.slug], ["Assignments", m.slug + "--ca"]], chips: [ty[0] + " " + ty[1], x.weight ? x.weight + " of the module" : "", x.due ? dateLabel(x.due) : x.when].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join("") });
+  const rubric = x.rubric && x.rubric.length ? x.rubric : ({ essay: ["Answers the actual question asked", "Clear structure: intro, argument, conclusion", "Uses course theory and terms correctly", "Backed with sources and examples", "Harvard references in text and a reference list", "Within the word count, proofread"], report: ["Follows the report format asked for", "Clear headings and logical order", "Analysis, not just description", "Recommendations backed by findings", "Harvard referencing", "Within the word count, proofread"], case: ["Identifies the key issues in the case", "Applies course models and theory to it", "Uses evidence from the case", "Clear recommendations", "Harvard referencing", "Within the word count"], presentation: ["Clear structure and timing", "Content covers the brief", "Slides readable, not text-heavy", "Everyone speaks and knows their part", "Handles questions", "Sources credited"], group: ["Brief covered in full", "Fair split of work", "Consistent style across sections", "Meets the deadline", "Sources credited"] }[x.type]) || ["Answers what the brief asks", "Shows your workings or reasoning", "Neat and on time"];
+  const words = +x.words || 0, plan = words ? [["Introduction", 0.1], ["Main body", 0.8], ["Conclusion", 0.1]].map(([n, f]) => `<li><b>${n}</b><span>~${Math.round(words * f / 10) * 10} words</span></li>`).join("") : "";
+  const writes = ["essay", "report", "case"].includes(x.type), team = ["presentation", "group"].includes(x.type), drill = ["test", "mcq", "calc", "online"].includes(x.type);
+  const covers = (x.covers || []).length && m.papers ? `<section class="stack"><h2>What it covers</h2><div class="tests">${x.covers.map(id => `<a class="test" href="#${m.slug}--papers--q-${esc(id)}"><span class="eyebrow">Practise</span><h3>${esc(id.replace(/[-_]/g, " "))}</h3></a>`).join("")}</div></section>` : "";
+  const due = x.due ? (d < 0 ? "This one's done." : d === 0 ? "Due today." : `${d} day${d === 1 ? "" : "s"} to go.`) : "";
+  const steps = x.due && d > 0 ? (team ? [["Split the work and agree roles", 0.15], ["Research done", 0.45], ["Draft and slides done", 0.75], ["Full run-through", 0.9]] : writes ? [["Break the brief down and plan", 0.15], ["Research and notes done", 0.4], ["First draft done", 0.75], ["Edit, reference, proofread", 0.95]] : [["Go through the topics it covers", 0.4], ["Practise questions", 0.75], ["Timed mock", 0.95]]).map(([n, f]) => { const at = new Date(Date.now() + d * 864e5 * f); return `<li><b>${n}</b><span>by ${at.toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short" })}</span></li>`; }).join("") : "";
+  page(head, `<div class="ca">
+    <div class="cabar"><span>${ty[0]}</span><div><b>${esc(ty[1])}${x.weight ? ` · ${esc(x.weight)}` : ""}</b><span>${esc(due)}</span></div></div>
+    ${x.brief ? `<section class="stack"><h2>The brief</h2><div class="cabrief">${x.brief}</div></section>` : ""}
+    ${steps ? `<section class="stack"><h2>Your timeline</h2><ol class="caplan">${steps}</ol></section>` : ""}
+    ${drill && m.papers ? `<a class="feature" href="#${m.slug}--papers"><div><span class="pill">Practise</span><h2 style="margin-top:8px">Drill the questions this covers</h2><p>Same methods as the exam questions in the library.</p></div><span class="go">→</span></a>` : ""}
+    ${covers}
+    ${writes ? `<section class="stack"><h2>Plan it</h2>${plan ? `<ol class="caplan">${plan}</ol>` : ""}<label class="cadraft"><span>Rough plan or draft (only saved on this device)</span><textarea id="cadraft" rows="8" placeholder="Bullet your argument here first...">${esc(st.draft)}</textarea><span class="muted" id="cawc"></span></label>
+      <details class="note"><summary><h3>Harvard referencing in 30 seconds</h3></summary><div class="nb"><p><b>In the text:</b> (Author, Year) or Author (Year) says... For a direct quote, add the page: (Kotler, 2020, p. 45).</p><p><b>Reference list:</b> Author, Initial. (Year) <i>Title</i>. Edition. Place: Publisher. Websites: Organisation (Year) <i>Page title</i>. Available at: URL (Accessed: date).</p><p>Alphabetical by author. Everything cited in the text goes in the list, and nothing else.</p></div></details></section>` : ""}
+    ${team ? `<section class="stack"><h2>Who does what</h2><div id="caroles"></div><button class="btn plain" id="caradd" style="align-self:flex-start">+ Add a person</button></section>` : ""}
+    <section class="stack"><h2>Before you hand it in</h2><ul class="cacheck">${rubric.map((r, i) => `<li><button aria-pressed="${!!st.ticks[i]}" data-t="${i}"><span class="tk">✓</span><span>${esc(r)}</span></button></li>`).join("")}</ul></section>
+    <p class="muted" style="font-size:13.5px">This page helps you plan, practise and check. The work itself has to be yours.</p></div>`);
+  app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { const i = b.dataset.t; st.ticks[i] = !st.ticks[i]; b.setAttribute("aria-pressed", !!st.ticks[i]); save(); });
+  const ta = app.querySelector("#cadraft"); if (ta) { const wc = () => { const n = (ta.value.match(/\S+/g) || []).length; app.querySelector("#cawc").textContent = `${n} word${n === 1 ? "" : "s"}${words ? ` of ${words}` : ""}`; }; ta.oninput = () => { st.draft = ta.value; save(); wc(); }; wc(); }
+  const roles = app.querySelector("#caroles"); if (roles) { const dr = () => { roles.innerHTML = (st.roles.length ? st.roles : [{ who: "", what: "" }]).map((r, i) => `<div class="carole"><input data-r="${i}" data-k="who" placeholder="Name" value="${esc(r.who)}"><input data-r="${i}" data-k="what" placeholder="Their part" value="${esc(r.what)}"></div>`).join(""); roles.querySelectorAll("input").forEach(inp => inp.oninput = () => { const i = +inp.dataset.r; st.roles[i] = st.roles[i] || { who: "", what: "" }; st.roles[i][inp.dataset.k] = inp.value; save(); }); }; dr(); app.querySelector("#caradd").onclick = () => { st.roles.push({ who: "", what: "" }); save(); dr(); }; }
 }
 function notesHTML(pack, only) {
   return pack.topics.filter(t => !only || only === t.id).map((t, i) =>
